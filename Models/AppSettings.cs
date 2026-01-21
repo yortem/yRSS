@@ -14,6 +14,7 @@ namespace yRSS.Models
         public double ReaderFontSize { get; set; } = 18;
         public string ReaderFontFamily { get; set; } = "Open Sans";
         public double GlobalFontSize { get; set; } = 14;
+        public bool IsMaximized { get; set; } = false;
         public List<string> CollapsedCategories { get; set; } = new List<string>();
     }
 }

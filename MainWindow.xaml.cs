@@ -13,6 +13,18 @@ namespace yRSS
             InitializeComponent();
             this.Closing += MainWindow_Closing;
             this.Loaded += MainWindow_Loaded;
+            this.StateChanged += MainWindow_StateChanged;
+        }
+
+        private void MainWindow_StateChanged(object? sender, EventArgs e)
+        {
+            if (DataContext is ViewModels.MainViewModel vm)
+            {
+                if (this.WindowState != WindowState.Minimized)
+                {
+                    vm.IsMaximized = (this.WindowState == WindowState.Maximized);
+                }
+            }
         }
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -23,6 +35,21 @@ namespace yRSS
                 {
                     MyNotifyIcon.ShowNotification(title, message);
                 };
+
+                vm.RequestShow += () =>
+                {
+                    this.Show();
+                    this.WindowState = vm.IsMaximized ? WindowState.Maximized : WindowState.Normal;
+                    this.Activate();
+                    this.Topmost = true;  // Brief force to front
+                    this.Topmost = false;
+                };
+
+                // Restore window state
+                if (vm.IsMaximized)
+                {
+                    this.WindowState = WindowState.Maximized;
+                }
             }
 
             try

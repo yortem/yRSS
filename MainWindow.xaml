@@ -350,7 +350,9 @@
         </Grid.RowDefinitions>
 
         <!-- Taskbar Icon -->
-        <tb:TaskbarIcon x:Name="MyNotifyIcon" ToolTipText="yRSS Reader" IconSource="favicon.ico" MenuActivation="RightClick">
+        <tb:TaskbarIcon x:Name="MyNotifyIcon" ToolTipText="yRSS Reader" IconSource="favicon.ico" MenuActivation="RightClick"
+                        LeftClickCommand="{Binding OpenReaderCommand}"
+                        DoubleClickCommand="{Binding OpenReaderCommand}">
             <tb:TaskbarIcon.ContextMenu>
                 <ContextMenu FlowDirection="RightToLeft">
                     <MenuItem Header="Open Reader" Command="{Binding OpenReaderCommand}"/>

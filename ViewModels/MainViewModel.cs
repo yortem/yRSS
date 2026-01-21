@@ -284,6 +284,20 @@ namespace yRSS.ViewModels
             }
         }
 
+        public bool IsMaximized
+        {
+            get => _settingsService.Settings.IsMaximized;
+            set
+            {
+                if (_settingsService.Settings.IsMaximized != value)
+                {
+                    _settingsService.Settings.IsMaximized = value;
+                    OnPropertyChanged();
+                    _settingsService.SaveSettings();
+                }
+            }
+        }
+
         public ICommand ImportOpmlCommand { get; }
         public ICommand ExportOpmlCommand { get; }
         public ICommand RefreshFeedsCommand { get; }
