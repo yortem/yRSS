@@ -13,13 +13,14 @@ namespace yRSS.Services
 {
     public class FeedService
     {
-        private const string DATA_FILE = "feeds.json";
+        private readonly string DATA_FILE;
         private List<Feed> _feeds = new List<Feed>();
         private readonly HttpClient _httpClient;
         private readonly FeedDiscoveryService _discoveryService;
         private int _retentionDays = 30;
 
         public event Action<Feed, int>? NewArticlesFound;
+        public event Action<int, int>? AllFeedsRefreshed; // totalArticles, totalFeeds
 
         public IReadOnlyList<Feed> Feeds => _feeds.AsReadOnly();
 
@@ -29,8 +30,12 @@ namespace yRSS.Services
             _httpClient = new HttpClient();
             _httpClient.DefaultRequestHeaders.Add("User-Agent", "yRSS/1.0");
             
-            // Ensure cache directory exists
-            Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Cache", "Icons"));
+            // Ensure AppData directory exists
+            string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yRSS");
+            Directory.CreateDirectory(appData);
+            DATA_FILE = Path.Combine(appData, "feeds.json");
+
+            Directory.CreateDirectory(Path.Combine(appData, "Cache", "Icons"));
         }
 
         public void SetRetentionDays(int days)
@@ -63,8 +68,6 @@ namespace yRSS.Services
                         }
                     }
                 }
-
-                CleanupOldArticles(); 
             }
             catch (Exception ex)
             {
@@ -73,14 +76,14 @@ namespace yRSS.Services
             }
         }
 
-        public async Task<bool> AddFeedFromUrlAsync(string rawUrl, string category = "General")
+        public async Task<bool> AddFeedFromUrlAsync(string rawUrl, string category = "General", string color = "#007ACC")
         {
             string? feedUrl = await _discoveryService.DiscoverFeedUrlAsync(rawUrl);
             if (string.IsNullOrEmpty(feedUrl)) return false;
             
             if (_feeds.Any(f => f.Url == feedUrl)) return false; // Already exists
 
-            var feed = new Feed { Url = feedUrl, Title = "New Feed", Category = category };
+            var feed = new Feed { Url = feedUrl, Title = "New Feed", Category = category, CategoryColor = color };
             await RefreshFeedAsync(feed); // Fetch metadata and articles
             
             // Try fetch favicon
@@ -131,12 +134,20 @@ namespace yRSS.Services
 
         public async Task RefreshAllFeedsAsync()
         {
-            var tasks = _feeds.Select(RefreshFeedAsync);
-            await Task.WhenAll(tasks);
+            var tasks = _feeds.Select(f => RefreshFeedAsync(f, false)).ToList();
+            var results = await Task.WhenAll(tasks);
             await SaveFeedsAsync();
+
+            int totalNewArticles = results.Sum();
+            int feedsWithNewArticles = results.Count(c => c > 0);
+
+            if (totalNewArticles > 0)
+            {
+                AllFeedsRefreshed?.Invoke(totalNewArticles, feedsWithNewArticles);
+            }
         }
 
-        public async Task RefreshFeedAsync(Feed feed)
+        public async Task<int> RefreshFeedAsync(Feed feed, bool notifyIndividually = true)
         {
             try
             {
@@ -144,7 +155,7 @@ namespace yRSS.Services
                 using var xmlReader = XmlReader.Create(response);
                 var syndicationFeed = SyndicationFeed.Load(xmlReader);
 
-                if (syndicationFeed == null) return;
+                if (syndicationFeed == null) return 0;
 
                 if (feed.Title == "New Feed" || string.IsNullOrEmpty(feed.Title)) 
                     feed.Title = syndicationFeed.Title?.Text ?? "Unknown Feed";
@@ -168,7 +179,13 @@ namespace yRSS.Services
                     string link = item.Links.FirstOrDefault()?.Uri?.ToString() ?? string.Empty;
                     if (string.IsNullOrEmpty(link)) continue;
 
-                    var existing = feed.Articles.FirstOrDefault(a => a.Url == link);
+                    string itemId = item.Id ?? link;
+                    string normalizedLink = link.TrimEnd('/');
+
+                    var existing = feed.Articles.FirstOrDefault(a => 
+                        (!string.IsNullOrEmpty(a.Id) && a.Id == itemId) || 
+                        (a.Url.TrimEnd('/') == normalizedLink));
+
                     if (existing == null)
                     {
                         DateTime pubDate = item.PublishDate.DateTime;
@@ -177,6 +194,7 @@ namespace yRSS.Services
 
                         var article = new Article
                         {
+                            Id = itemId,
                             Title = item.Title?.Text ?? "No Title",
                             Url = link,
                             Summary = item.Summary?.Text ?? string.Empty,
@@ -184,7 +202,8 @@ namespace yRSS.Services
                             Author = item.Authors.FirstOrDefault()?.Name ?? string.Empty,
                             IsRead = false,
                             FeedIconPath = feed.IconPath,
-                            FeedTitle = feed.Title
+                            FeedTitle = feed.Title,
+                            CategoryColor = feed.CategoryColor
                         };
                         
                         if (item.Content is TextSyndicationContent textContent)
@@ -207,16 +226,25 @@ namespace yRSS.Services
                         feed.Articles.Add(article);
                         newCount++;
                     }
+                    else
+                    {
+                        // Update existing article's Id or URL if they were missing or slightly different
+                        if (string.IsNullOrEmpty(existing.Id)) existing.Id = itemId;
+                        if (existing.Url != link) existing.Url = link;
+                    }
                 }
 
-                if (newCount > 0 && feed.IsNotificationEnabled)
+                if (newCount > 0 && feed.IsNotificationEnabled && notifyIndividually)
                 {
                     NewArticlesFound?.Invoke(feed, newCount);
                 }
+
+                return newCount;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"Error fetching feed {feed.Url}: {ex.Message}");
+                return 0;
             }
         }
 
@@ -285,13 +313,9 @@ namespace yRSS.Services
             {
                 var uri = new Uri(feed.Url);
                 string host = uri.Host;
-                string iconUrl = $"https://{host}/favicon.ico";
-                if (host.Contains("youtube.com"))
-                {
-                    iconUrl = "https://www.youtube.com/favicon.ico";
-                }
-
-                await DownloadFaviconAsync(feed, iconUrl);
+                
+                // Use Google S2 as the primary method - it's fast, reliable, and provides good quality
+                await DownloadFaviconAsync(feed, $"https://www.google.com/s2/favicons?domain={host}&sz=128");
             }
             catch {}
         }
@@ -300,38 +324,58 @@ namespace yRSS.Services
         {
             try
             {
+                 // If we already have a valid icon, don't waste resources
+                 if (!string.IsNullOrEmpty(feed.IconPath) && File.Exists(feed.IconPath)) return;
+
                  var uri = new Uri(siteUrl);
-                 string iconUrl = $"{uri.Scheme}://{uri.Host}/favicon.ico";
-                 await DownloadFaviconAsync(feed, iconUrl);
+                 string host = uri.Host;
+                 await DownloadFaviconAsync(feed, $"https://www.google.com/s2/favicons?domain={host}&sz=128");
             }
             catch {}
         }
 
-        private async Task DownloadFaviconAsync(Feed feed, string iconUrl)
+        private async Task<bool> DownloadFaviconAsync(Feed feed, string iconUrl)
         {
             try
             {
                 var uri = new Uri(iconUrl);
-                string filename = $"{uri.Host}.ico"; 
-                string localPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Cache", "Icons", filename);
+                string host = uri.Host;
 
-                if (!File.Exists(localPath))
+                // Determine the actual domain we are targeting for the filename
+                string targetDomain = host;
+                if (iconUrl.Contains("google.com/s2"))
                 {
-                    var bytes = await _httpClient.GetByteArrayAsync(iconUrl);
-                    if (bytes.Length > 0)
-                    {
-                        await File.WriteAllBytesAsync(localPath, bytes);
-                        feed.IconPath = localPath;
-                    }
+                    // Extract domain from query string manually to avoid complex parsing
+                    var query = uri.Query;
+                    int start = query.IndexOf("domain=") + 7;
+                    int end = query.IndexOf("&", start);
+                    if (end == -1) end = query.Length;
+                    targetDomain = query.Substring(start, end - start);
                 }
-                else
+
+                string filename = $"{targetDomain}.png";
+                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yRSS");
+                string localPath = Path.Combine(appData, "Cache", "Icons", filename);
+
+                // If already cached, just use it
+                if (File.Exists(localPath))
                 {
                     feed.IconPath = localPath;
+                    return true;
+                }
+
+                var bytes = await _httpClient.GetByteArrayAsync(iconUrl);
+                if (bytes != null && bytes.Length > 0)
+                {
+                    await File.WriteAllBytesAsync(localPath, bytes);
+                    feed.IconPath = localPath;
+                    return true;
                 }
             }
             catch 
             { 
             }
+            return false;
         }
 
 
@@ -340,7 +384,9 @@ namespace yRSS.Services
             var cutoffDate = DateTime.Now.AddDays(-_retentionDays);
             foreach (var feed in _feeds)
             {
-                feed.Articles.RemoveAll(a => a.PublishDate < cutoffDate);
+                // Only remove articles that are OLDER than retention AND are already READ.
+                // This keeps your unread articles safe even if they are old.
+                feed.Articles.RemoveAll(a => a.PublishDate < cutoffDate && a.IsRead);
             }
         }
     }

@@ -14,7 +14,49 @@ namespace yRSS
             this.Closing += MainWindow_Closing;
             this.Loaded += MainWindow_Loaded;
             this.StateChanged += MainWindow_StateChanged;
+
+            this.DataContextChanged += (s, e) =>
+            {
+                if (DataContext is ViewModels.MainViewModel vm)
+                {
+                    vm.RequestNotification -= OnRequestNotification;
+                    vm.RequestNotification += OnRequestNotification;
+
+                    vm.RequestShow -= OnRequestShow;
+                    vm.RequestShow += OnRequestShow;
+
+                    vm.RequestExit -= OnRequestExit;
+                    vm.RequestExit += OnRequestExit;
+                }
+            };
         }
+
+        private void OnRequestNotification(string title, string message) => MyNotifyIcon.ShowNotification(title, message);
+
+        private void OnRequestShow()
+        {
+            if (this.Visibility != Visibility.Visible)
+            {
+                this.Show();
+            }
+
+            if (this.WindowState == WindowState.Minimized)
+            {
+                if (DataContext is ViewModels.MainViewModel vm)
+                    this.WindowState = vm.IsMaximized ? WindowState.Maximized : WindowState.Normal;
+                else
+                    this.WindowState = WindowState.Normal;
+            }
+
+            this.Activate();
+            this.Focus();
+
+            var top = this.Topmost;
+            this.Topmost = true;
+            this.Topmost = top;
+        }
+
+        private void OnRequestExit() => this.ForceClose();
 
         private void MainWindow_StateChanged(object? sender, EventArgs e)
         {
@@ -31,21 +73,6 @@ namespace yRSS
         {
             if (DataContext is ViewModels.MainViewModel vm)
             {
-                vm.RequestNotification += (title, message) =>
-                {
-                    MyNotifyIcon.ShowNotification(title, message);
-                };
-
-                vm.RequestShow += () =>
-                {
-                    this.Show();
-                    this.WindowState = vm.IsMaximized ? WindowState.Maximized : WindowState.Normal;
-                    this.Activate();
-                    this.Topmost = true;  // Brief force to front
-                    this.Topmost = false;
-                };
-
-                // Restore window state
                 if (vm.IsMaximized)
                 {
                     this.WindowState = WindowState.Maximized;
@@ -54,8 +81,6 @@ namespace yRSS
 
             try
             {
-                // We don't have direct names for the WebViews in XAML because they are in templates/grids,
-                // but we can initialize the environment globally.
                 await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync();
             }
             catch (Exception ex)

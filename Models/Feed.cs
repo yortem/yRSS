@@ -16,13 +16,14 @@ namespace yRSS.Models
         private string _title = string.Empty;
 
         public string Title 
-        { 
-            get => _title; 
-            set { _title = value; OnPropertyChanged(); } 
+        {
+            get => _title;
+            set { _title = value; OnPropertyChanged(); }
         }
 
-        public string Url { get; set; } = string.Empty;
+        public string Id { get; set; } = string.Empty;
 
+        public string Url { get; set; } = string.Empty;
         public string Summary 
         { 
             get => _summary; 
@@ -38,6 +39,7 @@ namespace yRSS.Models
         public DateTime PublishDate { get; set; }
         public string? FeedIconPath { get; set; }
         public string? FeedTitle { get; set; }
+        public string? CategoryColor { get; set; }
         public string? ImageUrl { get; set; }
         
         public string? YouTubeVideoId { get; set; }
@@ -141,6 +143,9 @@ namespace yRSS.Models
         [JsonIgnore]
         public int UnreadCount => Articles.Count(a => !a.IsRead);
 
+        [JsonIgnore]
+        public bool HasUnreadArticles => UnreadCount > 0;
+
         public event PropertyChangedEventHandler? PropertyChanged;
         protected void OnPropertyChanged([CallerMemberName] string? name = null)
         {
@@ -148,6 +153,10 @@ namespace yRSS.Models
             if (name == nameof(Articles)) OnPropertyChanged(nameof(UnreadCount));
         }
 
-        public void NotifyUnreadCountChanged() => OnPropertyChanged(nameof(UnreadCount));
+        public void NotifyUnreadCountChanged() 
+        {
+            OnPropertyChanged(nameof(UnreadCount));
+            OnPropertyChanged(nameof(HasUnreadArticles));
+        }
     }
 }

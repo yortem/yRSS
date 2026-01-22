@@ -119,4 +119,21 @@ namespace yRSS.Helpers
             return new object[] { Binding.DoNothing, Binding.DoNothing };
         }
     }
+
+    public class ColorToSelectionConverter : IMultiValueConverter
+    {
+        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (values.Length < 2) return false;
+            var itemColor = values[0]?.ToString();
+            var selectedColor = values[1]?.ToString();
+            if (string.IsNullOrEmpty(itemColor) || string.IsNullOrEmpty(selectedColor)) return false;
+            return itemColor.Equals(selectedColor, StringComparison.OrdinalIgnoreCase);
+        }
+
+        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        {
+            throw new NotImplementedException();
+        }
+    }
 }

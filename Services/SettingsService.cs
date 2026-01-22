@@ -8,10 +8,17 @@ namespace yRSS.Services
 {
     public class SettingsService
     {
-        private const string SETTINGS_FILE = "settings.json";
+        private readonly string SETTINGS_FILE;
         private AppSettings _settings = new AppSettings();
 
         public AppSettings Settings => _settings;
+
+        public SettingsService()
+        {
+            string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yRSS");
+            Directory.CreateDirectory(appData);
+            SETTINGS_FILE = Path.Combine(appData, "settings.json");
+        }
 
         public void LoadSettings()
         {
@@ -33,7 +40,8 @@ namespace yRSS.Services
         {
             try
             {
-                string json = JsonSerializer.Serialize(_settings);
+                var options = new JsonSerializerOptions { WriteIndented = true };
+                string json = JsonSerializer.Serialize(_settings, options);
                 File.WriteAllText(SETTINGS_FILE, json);
             }
             catch { }

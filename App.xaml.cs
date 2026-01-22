@@ -40,29 +40,14 @@ namespace yRSS
 
             var window = new MainWindow();
             window.DataContext = vm;
-            
-            // Hook up RequestShow
-            vm.RequestShow += () => 
-            {
-                window.Show();
-                window.WindowState = WindowState.Normal;
-                window.Activate();
-            };
 
-            vm.RequestExit += () =>
+            if (settingsService.Settings.StartMinimized)
             {
-                window.ForceClose();
-            };
-
-            if (!settingsService.Settings.StartMinimized)
-            {
-                window.Show();
+                window.Hide();
             }
             else
             {
-                // To start minimized to tray in WPF:
-                window.WindowState = WindowState.Minimized;
-                window.Hide();
+                window.Show();
             }
         }
 

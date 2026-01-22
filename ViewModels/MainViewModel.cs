@@ -25,10 +25,12 @@ namespace yRSS.ViewModels
         private Feed? _selectedFeed;
         private string? _selectedCategory;
         private bool _isAllFeedsSelected = true;
+        private bool _isUnreadOnly;
         private Article? _selectedArticle;
         private string _statusMessage = "Ready";
         private string _searchText = string.Empty;
         private int _currentPostLimit = 20;
+        private bool _isRefreshing;
         private const int PostsPerPage = 20;
         private System.Timers.Timer _timer;
 
@@ -36,8 +38,16 @@ namespace yRSS.ViewModels
         public event Action? RequestExit;
         public event Action<string, string>? RequestNotification;
 
+        public bool IsRefreshing
+        {
+            get => _isRefreshing;
+            set => SetProperty(ref _isRefreshing, value);
+        }
+
         public ObservableCollection<Feed> Feeds { get; private set; } = new ObservableCollection<Feed>();
         public ObservableCollection<Article> DisplayedArticles { get; private set; } = new ObservableCollection<Article>();
+
+        public int TotalUnreadCount => Feeds.Sum(f => f.UnreadCount);
 
         public string SearchText
         {
@@ -69,13 +79,6 @@ namespace yRSS.ViewModels
         {
             get => _hasMorePosts;
             set => SetProperty(ref _hasMorePosts, value);
-        }
-
-        private bool _isFetchingFullText;
-        public bool IsFetchingFullText
-        {
-            get => _isFetchingFullText;
-            set => SetProperty(ref _isFetchingFullText, value);
         }
 
         private bool _isWebViewMode;
@@ -117,9 +120,34 @@ namespace yRSS.ViewModels
                     {
                         _selectedFeed = null;
                         _selectedCategory = null;
+                        _isUnreadOnly = false;
                         _currentPostLimit = PostsPerPage;
                         OnPropertyChanged(nameof(SelectedFeed));
                         OnPropertyChanged(nameof(SelectedCategory));
+                        OnPropertyChanged(nameof(IsUnreadOnly));
+                    }
+                    OnPropertyChanged(nameof(SelectedHeaderTitle));
+                    UpdateDisplayedArticles();
+                }
+            }
+        }
+
+        public bool IsUnreadOnly
+        {
+            get => _isUnreadOnly;
+            set
+            {
+                if (SetProperty(ref _isUnreadOnly, value))
+                {
+                    if (value)
+                    {
+                        _selectedFeed = null;
+                        _selectedCategory = null;
+                        _isAllFeedsSelected = false;
+                        _currentPostLimit = PostsPerPage;
+                        OnPropertyChanged(nameof(SelectedFeed));
+                        OnPropertyChanged(nameof(SelectedCategory));
+                        OnPropertyChanged(nameof(IsAllFeedsSelected));
                     }
                     OnPropertyChanged(nameof(SelectedHeaderTitle));
                     UpdateDisplayedArticles();
@@ -173,6 +201,7 @@ namespace yRSS.ViewModels
             get 
             {
                 if (IsAllFeedsSelected) return "ALL FEEDS";
+                if (IsUnreadOnly) return "UNREAD";
                 if (SelectedFeed != null) return SelectedFeed.Title;
                 if (!string.IsNullOrEmpty(SelectedCategory)) return SelectedCategory.ToUpper();
                 return "ALL POSTS";
@@ -196,6 +225,7 @@ namespace yRSS.ViewModels
                         value.IsRead = true;
                         var feed = Feeds.FirstOrDefault(f => f.Articles.Contains(value));
                         feed?.NotifyUnreadCountChanged();
+                        OnPropertyChanged(nameof(TotalUnreadCount));
                         _ = _feedService.SaveFeedsAsync();
                     }
                 }
@@ -315,11 +345,10 @@ namespace yRSS.ViewModels
         public ICommand IncreaseFontSizeCommand { get; }
         public ICommand DecreaseFontSizeCommand { get; }
         public ICommand SelectAllFeedsCommand { get; }
+        public ICommand SelectUnreadCommand { get; }
         public ICommand LoadMoreCommand { get; }
-        public ICommand RenameFeedCommand { get; }
         public ICommand ToggleReadStatusCommand { get; }
         public ICommand MarkAllDisplayedAsReadCommand { get; }
-        public ICommand FetchFullTextCommand { get; }
         public ICommand ToggleCategoryCommand { get; }
         public ICommand ToggleWebViewCommand { get; }
         public ICommand LoadVideoCommand { get; }
@@ -332,6 +361,7 @@ namespace yRSS.ViewModels
             _fullTextService = fullTextService;
 
             _feedService.NewArticlesFound += OnNewArticlesFound;
+            _feedService.AllFeedsRefreshed += OnAllFeedsRefreshed;
 
             ImportOpmlCommand = new RelayCommand(async _ => await ImportOpml());
             ExportOpmlCommand = new RelayCommand(async _ => await ExportOpml());
@@ -350,11 +380,10 @@ namespace yRSS.ViewModels
             IncreaseFontSizeCommand = new RelayCommand(_ => ReaderFontSize += 1);
             DecreaseFontSizeCommand = new RelayCommand(_ => { if (ReaderFontSize > 8) ReaderFontSize -= 1; });
             SelectAllFeedsCommand = new RelayCommand(_ => IsAllFeedsSelected = true);
+            SelectUnreadCommand = new RelayCommand(_ => IsUnreadOnly = true);
             LoadMoreCommand = new RelayCommand(_ => CurrentPostLimit += PostsPerPage);
-            RenameFeedCommand = new RelayCommand(f => RenameFeed(f as Feed));
             ToggleReadStatusCommand = new RelayCommand(a => ToggleReadStatus(a as Article));
             MarkAllDisplayedAsReadCommand = new RelayCommand(_ => MarkAllRead());
-            FetchFullTextCommand = new RelayCommand(async _ => await FetchFullText());
             ToggleCategoryCommand = new RelayCommand(c => ToggleCategory(c as string));
             ToggleWebViewCommand = new RelayCommand(_ => IsWebViewMode = !IsWebViewMode);
             LoadVideoCommand = new RelayCommand(_ => IsVideoPlaying = true);
@@ -392,15 +421,34 @@ namespace yRSS.ViewModels
             });
         }
 
+        private void OnAllFeedsRefreshed(int totalArticles, int totalFeeds)
+        {
+            OnPropertyChanged(nameof(TotalUnreadCount));
+            if (!_settingsService.Settings.EnableNotifications) return;
+            Application.Current.Dispatcher.Invoke(() =>
+            {
+                RequestNotification?.Invoke("Refresh Complete", $"Found {totalArticles} new articles across {totalFeeds} feeds.");
+            });
+        }
+
         private async Task RefreshCategory(string? category)
         {
             if (string.IsNullOrEmpty(category)) return;
+            IsRefreshing = true;
             StatusMessage = $"Refreshing category {category}...";
             var feedsToRefresh = Feeds.Where(f => f.Category == category).ToList();
-            var tasks = feedsToRefresh.Select(f => _feedService.RefreshFeedAsync(f));
-            await Task.WhenAll(tasks);
+            var tasks = feedsToRefresh.Select(f => _feedService.RefreshFeedAsync(f, false));
+            var results = await Task.WhenAll(tasks);
             await _feedService.SaveFeedsAsync();
+
+            int newCount = results.Sum();
+            if (newCount > 0)
+            {
+                OnNewArticlesFound(new Feed { Title = $"Category: {category}" }, newCount);
+            }
+
             UpdateDisplayedArticles();
+            IsRefreshing = false;
             StatusMessage = $"Category {category} updated.";
         }
 
@@ -412,6 +460,10 @@ namespace yRSS.ViewModels
             if (IsAllFeedsSelected)
             {
                 allArticles = Feeds.SelectMany(f => f.Articles);
+            }
+            else if (IsUnreadOnly)
+            {
+                allArticles = Feeds.SelectMany(f => f.Articles).Where(a => !a.IsRead);
             }
             else if (SelectedFeed != null)
             {
@@ -450,7 +502,13 @@ namespace yRSS.ViewModels
                     {
                         article.FeedTitle = feed.Title;
                         article.FeedIconPath = feed.IconPath;
+                        article.CategoryColor = feed.CategoryColor;
                     }
+                }
+                else if (string.IsNullOrEmpty(article.CategoryColor))
+                {
+                    var feed = Feeds.FirstOrDefault(f => f.Articles.Contains(article));
+                    if (feed != null) article.CategoryColor = feed.CategoryColor;
                 }
                 DisplayedArticles.Add(article);
             }
@@ -465,14 +523,16 @@ namespace yRSS.ViewModels
         {
             var categories = Feeds.Select(f => f.Category).Distinct().OrderBy(c => c).ToList();
             var window = new Views.AddFeedWindow(categories);
+            window.Owner = Application.Current.MainWindow;
             if (window.ShowDialog() == true)
             {
                 string url = window.FeedUrl;
                 string category = window.Category;
+                string color = window.CategoryColor;
                 if (!string.IsNullOrWhiteSpace(url))
                 {
                     StatusMessage = "Adding feed...";
-                    bool success = await _feedService.AddFeedFromUrlAsync(url, category);
+                    bool success = await _feedService.AddFeedFromUrlAsync(url, category, color);
                     if (success)
                     {
                         StatusMessage = "Feed added successfully.";
@@ -492,32 +552,62 @@ namespace yRSS.ViewModels
             if (feed == null) return;
             var categories = Feeds.Select(f => f.Category).Distinct().OrderBy(c => c).ToList();
             var window = new Views.EditFeedWindow(feed, categories);
+            window.Owner = Application.Current.MainWindow;
             if (window.ShowDialog() == true)
             {
                 feed.Title = window.FeedTitle;
                 feed.Category = window.Category;
                 feed.CategoryColor = window.CategoryColor;
+
+                // Update CategoryColor for all articles in this feed
+                foreach (var article in feed.Articles)
+                {
+                    article.CategoryColor = feed.CategoryColor;
+                }
+
                 _ = _feedService.SaveFeedsAsync();
                 RefreshFeedsList();
+                UpdateDisplayedArticles();
             }
         }
 
         private void MarkAllRead()
         {
-            if (SelectedFeed == null && !IsAllFeedsSelected && string.IsNullOrEmpty(SelectedCategory)) return;
-            
-            var articlesToMark = DisplayedArticles.ToList();
+            IEnumerable<Article> articlesToMark;
+
+            if (IsAllFeedsSelected || IsUnreadOnly)
+            {
+                articlesToMark = Feeds.SelectMany(f => f.Articles).Where(a => !a.IsRead).ToList();
+            }
+            else if (SelectedFeed != null)
+            {
+                articlesToMark = SelectedFeed.Articles.Where(a => !a.IsRead).ToList();
+            }
+            else if (!string.IsNullOrEmpty(SelectedCategory))
+            {
+                articlesToMark = Feeds.Where(f => f.Category == SelectedCategory)
+                                     .SelectMany(f => f.Articles)
+                                     .Where(a => !a.IsRead).ToList();
+            }
+            else
+            {
+                return;
+            }
+
             foreach (var article in articlesToMark)
             {
                 article.IsRead = true;
             }
             
             foreach (var feed in Feeds) feed.NotifyUnreadCountChanged();
+            OnPropertyChanged(nameof(TotalUnreadCount));
+            UpdateDisplayedArticles();
             _ = _feedService.SaveFeedsAsync();
         }
 
         private async Task RefreshSelectedFeed()
         {
+            IsRefreshing = true;
             if (SelectedFeed != null)
             {
                 StatusMessage = $"Refreshing {SelectedFeed.Title}...";
@@ -532,6 +622,7 @@ namespace yRSS.ViewModels
                 await RefreshCategory(SelectedCategory);
             }
             UpdateDisplayedArticles();
+            IsRefreshing = false;
             StatusMessage = "Update complete.";
         }
 
@@ -555,6 +646,7 @@ namespace yRSS.ViewModels
             {
                 Feeds.Add(feed);
             }
+            OnPropertyChanged(nameof(TotalUnreadCount));
             var view = CollectionViewSource.GetDefaultView(Feeds);
             view?.Refresh();
         }
@@ -639,41 +731,12 @@ namespace yRSS.ViewModels
 
         private async Task RefreshFeeds()
         {
+            IsRefreshing = true;
             StatusMessage = "Refreshing feeds...";
             await _feedService.RefreshAllFeedsAsync();
             UpdateDisplayedArticles();
+            IsRefreshing = false;
             StatusMessage = "Feeds updated.";
-        }
-
-        private async Task FetchFullText()
-        {
-            if (SelectedArticle == null) return;
-            
-            IsFetchingFullText = true;
-            StatusMessage = $"Fetching full text for: {SelectedArticle.Title}...";
-            
-            try
-            {
-                var fullText = await _fullTextService.GetFullTextAsync(SelectedArticle.Url);
-                if (!string.IsNullOrEmpty(fullText))
-                {
-                    SelectedArticle.Content = fullText;
-                    OnPropertyChanged(nameof(SelectedArticle)); 
-                    StatusMessage = "Full text extraction successful.";
-                }
-                else
-                {
-                    StatusMessage = "Full text extraction failed (no content found).";
-                }
-            }
-            catch (Exception ex)
-            {
-                StatusMessage = $"Error: {ex.Message}";
-            }
-            finally
-            {
-                IsFetchingFullText = false;
-            }
         }
 
         private void ToggleReadStatus(Article? article)
@@ -683,23 +746,10 @@ namespace yRSS.ViewModels
             
             var feed = Feeds.FirstOrDefault(f => f.Articles.Contains(article));
             feed?.NotifyUnreadCountChanged();
+            OnPropertyChanged(nameof(TotalUnreadCount));
             
             _ = _feedService.SaveFeedsAsync();
-        }
-
-        private void RenameFeed(Feed? feed)
-        {
-            if (feed == null) return;
-            var categories = Feeds.Select(f => f.Category).Distinct().OrderBy(c => c).ToList();
-            var window = new Views.EditFeedWindow(feed, categories);
-            window.Title = "Rename Feed";
-            if (window.ShowDialog() == true)
-            {
-                feed.Title = window.FeedTitle;
-                feed.Category = window.Category;
-                _ = _feedService.SaveFeedsAsync();
-                RefreshFeedsList();
-            }
+            RefreshFeedsList();
         }
     }
 }

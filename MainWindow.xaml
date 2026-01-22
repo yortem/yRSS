@@ -173,6 +173,7 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="12,8"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -182,7 +183,7 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter Property="Foreground" Value="White"/>
-                                <Setter TargetName="Bdr" Property="Background" Value="#1A1A1A"/>
+                                <Setter TargetName="Bdr" Property="Background" Value="#1E2A4A"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -213,9 +214,6 @@
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="Arrow" Property="Text" Value="&#xE767;"/>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bdr" Property="Background" Value="#12121A"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -273,8 +271,33 @@
         <Style TargetType="ContextMenu">
             <Setter Property="Background" Value="#11111A"/>
             <Setter Property="Foreground" Value="White"/>
-            <Setter Property="BorderBrush" Value="#222"/>
+            <Setter Property="BorderBrush" Value="#1F1F26"/>
             <Setter Property="Padding" Value="5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{TemplateBinding Background}" 
+                                BorderBrush="{TemplateBinding BorderBrush}" 
+                                BorderThickness="1" 
+                                CornerRadius="8">
+                            <ItemsPresenter Margin="{TemplateBinding Padding}" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Separator">
+            <Setter Property="Background" Value="#1F1F26"/>
+            <Setter Property="Height" Value="1"/>
+            <Setter Property="Margin" Value="5,5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Background="{TemplateBinding Background}" Height="{TemplateBinding Height}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style TargetType="MenuItem">
@@ -386,6 +409,10 @@
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
 
+            <ProgressBar Height="3" Foreground="{StaticResource FeederBlue}" Background="Transparent" BorderThickness="0" 
+                         IsIndeterminate="True" VerticalAlignment="Top" Grid.ColumnSpan="5" Panel.ZIndex="100"
+                         Visibility="{Binding IsRefreshing, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+            
             <!-- Sidebar -->
             <Grid Grid.Column="0" Background="{StaticResource BgSidebar}">
                 <Grid.RowDefinitions>
@@ -395,34 +422,90 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Text="FEEDS" FontWeight="Bold" Margin="25,35,20,15" FontSize="10" Foreground="{StaticResource TextMuted}" Opacity="0.6" VerticalAlignment="Center"/>
-                    <Button Grid.Column="1" Content="&#xE72C;" Style="{StaticResource IconButtonStyle}" 
-                            Command="{Binding RefreshFeedsCommand}" Margin="0,25,15,0" ToolTip="Refresh All Feeds"/>
-                </Grid>
+                <TextBlock Text="FEEDS" FontWeight="Bold" Margin="25,35,25,15" FontSize="10" Foreground="{StaticResource TextMuted}" Opacity="0.6"/>
 
-                <Grid Grid.Row="1" Margin="10,0">
-                    <ToggleButton Style="{StaticResource CategoryToggleStyle}" IsChecked="{Binding IsAllFeedsSelected, Mode=TwoWay}" Padding="15,10">
+                <StackPanel Grid.Row="1" Margin="10,0">
+                    <Button Style="{StaticResource GhostButton}" Command="{Binding SelectAllFeedsCommand}" Padding="15,12" HorizontalContentAlignment="Stretch">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="25"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="&#xE10F;" FontFamily="Segoe MDL2 Assets" FontSize="14" Margin="0,0,12,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}"/>
-                            <TextBlock Grid.Column="1" Text="ALL FEEDS" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextMain}" FontWeight="Bold"/>
+                            <TextBlock Text="&#xE10F;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAllFeedsSelected}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource ActiveAccent}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Grid.Column="1" Text="ALL FEEDS" VerticalAlignment="Center" FontSize="13" FontWeight="Bold">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsAllFeedsSelected}" Value="True">
+                                                <Setter Property="Foreground" Value="White"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                         </Grid>
-                    </ToggleButton>
-                </Grid>
+                    </Button>
+
+                    <Button Style="{StaticResource GhostButton}" Command="{Binding SelectUnreadCommand}" Padding="15,12" Margin="0,2,0,0" HorizontalContentAlignment="Stretch">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="25"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="&#xE119;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource TextMuted}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsUnreadOnly}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource ActiveAccent}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Grid.Column="1" Text="UNREAD" VerticalAlignment="Center" FontSize="13" FontWeight="Bold">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsUnreadOnly}" Value="True">
+                                                <Setter Property="Foreground" Value="White"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="&#xE8FB;" Command="{Binding MarkAllReadCommand}" 
+                                        Style="{StaticResource IconButtonStyle}" Width="24" Height="24" FontSize="10"
+                                        ToolTip="Mark All as Read" Margin="0,0,8,0"
+                                        Visibility="{Binding TotalUnreadCount, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                                <TextBlock Text="{Binding TotalUnreadCount}" Foreground="{StaticResource FeederBlue}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"
+                                           Visibility="{Binding TotalUnreadCount, Converter={StaticResource BooleanToVisibilityConverter}}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Button>
+                </StackPanel>
 
                 <ListBox Grid.Row="2" x:Name="FeedsListBox"
                          ItemsSource="{Binding Source={StaticResource GroupedFeeds}}" 
                          SelectedItem="{Binding SelectedFeed}"
                          Background="Transparent" BorderThickness="0"
-                         Margin="0,10,0,0"
+                         Margin="10,10,10,0"
                          Tag="{Binding}">
                     <ListBox.GroupStyle>
                         <GroupStyle>
@@ -431,14 +514,15 @@
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="{x:Type GroupItem}">
-                                                <Grid>
+                                                <Grid Margin="0,0,0,5">
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="Auto"/>
                                                         <RowDefinition Height="Auto"/>
                                                     </Grid.RowDefinitions>
                                                     <ToggleButton x:Name="HeaderToggle" Style="{StaticResource CategoryToggleStyle}"
                                                                   Command="{Binding DataContext.ToggleCategoryCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                                  CommandParameter="{Binding Name}">
+                                                                  CommandParameter="{Binding Name}"
+                                                                  Padding="15,10">
                                                         <ToggleButton.IsChecked>
                                                             <MultiBinding Converter="{StaticResource CategoryExpansionConverter}" Mode="OneWay">
                                                                 <Binding Path="Name"/>
@@ -475,17 +559,19 @@
                     </ListBox.GroupStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid Margin="15,0,0,0">
+                            <Grid Margin="5,2,0,2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="25"/>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Image Source="{Binding IconPath}" Width="16" Height="16" Margin="0,0,12,0" Opacity="0.9"/>
-                                <TextBlock Grid.Column="1" Text="{Binding Title}" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextMain}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Grid.Column="2" Text="{Binding UnreadCount}" Foreground="{StaticResource TextMuted}" FontSize="11" 
-                                           Visibility="{Binding UnreadCount, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                           VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                <Border Grid.Column="0" Width="3" Height="14" CornerRadius="1.5" Background="{Binding CategoryColor}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <Image Grid.Column="1" Source="{Binding IconPath}" Width="16" Height="16" Margin="0,0,0,0" VerticalAlignment="Center" Opacity="0.9"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Title}" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource TextMain}" TextTrimming="CharacterEllipsis" Margin="5,0,0,0"/>
+                                <TextBlock Grid.Column="3" Text="{Binding UnreadCount}" Foreground="{StaticResource TextMuted}" FontSize="11" 
+                                           Visibility="{Binding HasUnreadArticles, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                           VerticalAlignment="Center" Margin="10,0,5,0"/>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
@@ -495,10 +581,7 @@
                             <Setter Property="ContextMenu">
                                 <Setter.Value>
                                     <ContextMenu FlowDirection="RightToLeft">
-                                        <MenuItem Header="Rename Feed" Command="{Binding PlacementTarget.Tag.RenameFeedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"/>
-                                        <MenuItem Header="Edit Feed" 
-                                                  Command="{Binding PlacementTarget.Tag.EditFeedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" 
-                                                  CommandParameter="{Binding}"/>
+                                        <MenuItem Header="Edit" Command="{Binding PlacementTarget.Tag.EditFeedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="{Binding}"/>
                                         <MenuItem Header="Delete Feed" 
                                                   Command="{Binding PlacementTarget.Tag.DeleteFeedCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" 
                                                   CommandParameter="{Binding}"/>
@@ -552,11 +635,14 @@
                             <DataTemplate>
                                 <Grid FlowDirection="{Binding FlowDirection}">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0" Width="4" Height="40" CornerRadius="2" Background="{Binding CategoryColor}" Margin="0,0,15,0" VerticalAlignment="Center" Opacity="0.8"/>
                                     
-                                    <Grid Grid.Column="0" MinWidth="0">
+                                    <Grid Grid.Column="1" MinWidth="0">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto"/>
                                             <RowDefinition Height="Auto"/>
@@ -564,7 +650,7 @@
                                         </Grid.RowDefinitions>
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                                             <Image Source="{Binding FeedIconPath}" Width="14" Height="14" Margin="0,0,8,0" Opacity="0.7"/>
-                                            <TextBlock Text="{Binding FeedTitle, Converter={StaticResource StringToUpperConverter}}" FontSize="9" FontWeight="Bold" Foreground="{StaticResource FeederBlue}" Opacity="0.8" VerticalAlignment="Center"/>
+                                            <TextBlock Text="{Binding FeedTitle, Converter={StaticResource StringToUpperConverter}}" FontSize="9" FontWeight="Bold" Foreground="{Binding CategoryColor}" Opacity="0.8" VerticalAlignment="Center"/>
                                         </StackPanel>
                                         <TextBlock Grid.Row="1" Text="{Binding Title}" FontWeight="Bold" TextWrapping="Wrap" Foreground="{StaticResource TextMain}" FontSize="15" LineHeight="22" MaxWidth="{Binding ActualWidth, ElementName=ArticlesListBox, ConverterParameter=-150}"/>
                                         <TextBlock Grid.Row="2" Text="{Binding PublishDate, Converter={StaticResource RelativeDateConverter}}" 
@@ -572,12 +658,12 @@
                                                    FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,12,0,0" Opacity="0.5"/>
                                     </Grid>
 
-                                    <Border Grid.Column="1" Width="80" Height="60" Margin="15,0,0,0" CornerRadius="6" VerticalAlignment="Top"
+                                    <Border Grid.Column="2" Width="80" Height="60" Margin="15,0,0,0" CornerRadius="6" VerticalAlignment="Top"
                                             Visibility="{Binding ImageUrl, Converter={StaticResource NullToVisibilityConverter}}">
                                         <Image Source="{Binding ImageUrl}" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
                                     </Border>
                                     
-                                    <Ellipse Grid.Column="1" Width="8" Height="8" Fill="{StaticResource FeederBlue}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0"
+                                    <Ellipse Grid.Column="2" Width="8" Height="8" Fill="{StaticResource FeederBlue}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0"
                                              Visibility="{Binding IsRead, Converter={StaticResource InverseBooleanToVisibilityConverter}}"/> 
                                 </Grid>
                             </DataTemplate>
@@ -610,23 +696,6 @@
                             </Grid.ColumnDefinitions>
                             
                             <StackPanel Orientation="Horizontal">
-                                <Button Command="{Binding FetchFullTextCommand}" 
-                                        Background="{StaticResource FeederBlue}" Foreground="White" Padding="15,8" Margin="0,0,10,0"
-                                        Visibility="{Binding IsWebViewMode, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
-                                            <Setter Property="Content" Value="FULL TEXT"/>
-                                            <Setter Property="FontSize" Value="10"/>
-                                            <Setter Property="FontWeight" Value="Bold"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsFetchingFullText}" Value="True">
-                                                    <Setter Property="Content" Value="FETCHING..."/>
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                </Button>
-
                                 <Button Command="{Binding ToggleWebViewCommand}" 
                                         Background="#333" Foreground="White" Padding="15,8">
                                     <Button.Style>
@@ -686,7 +755,7 @@
                             <Border BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,0,0,30" Margin="0,0,0,50">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                     <Image Source="{Binding SelectedArticle.FeedIconPath}" Width="16" Height="16" Margin="0,0,10,0" Opacity="0.8"/>
-                                    <TextBlock Text="{Binding SelectedArticle.FeedTitle, Converter={StaticResource StringToUpperConverter}}" FontSize="12" FontWeight="Bold" Foreground="{StaticResource FeederBlue}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding SelectedArticle.FeedTitle, Converter={StaticResource StringToUpperConverter}}" FontSize="12" FontWeight="Bold" Foreground="{Binding SelectedArticle.CategoryColor}" VerticalAlignment="Center"/>
                                     <TextBlock Text=" • " Foreground="{StaticResource TextMuted}" Margin="10,0" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding SelectedArticle.PublishDate, Converter={StaticResource RelativeDateConverter}}" ToolTip="{Binding SelectedArticle.PublishDate}" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
                                     <TextBlock Text=" • " Foreground="{StaticResource TextMuted}" Margin="10,0" VerticalAlignment="Center" Visibility="{Binding SelectedArticle.Author, Converter={StaticResource NullToVisibilityConverter}}"/>
