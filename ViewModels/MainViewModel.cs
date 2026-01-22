@@ -389,7 +389,16 @@ namespace yRSS.ViewModels
             LoadVideoCommand = new RelayCommand(_ => IsVideoPlaying = true);
             
             _timer = new System.Timers.Timer(_settingsService.Settings.RefreshIntervalMinutes * 60 * 1000);
-            _timer.Elapsed += async (s, e) => await RefreshFeeds();
+            _timer.Elapsed += async (s, e) => {
+                try 
+                {
+                    await Application.Current.Dispatcher.InvokeAsync(async () => await RefreshFeeds());
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Timer Refresh Error: {ex.Message}");
+                }
+            };
             _timer.Start();
 
             _ = LoadDataAsync();
@@ -454,69 +463,72 @@ namespace yRSS.ViewModels
 
         private void UpdateDisplayedArticles()
         {
-            DisplayedArticles.Clear();
-            IEnumerable<Article> allArticles;
+            Application.Current.Dispatcher.Invoke(() =>
+            {
+                DisplayedArticles.Clear();
+                IEnumerable<Article> allArticles;
 
-            if (IsAllFeedsSelected)
-            {
-                allArticles = Feeds.SelectMany(f => f.Articles);
-            }
-            else if (IsUnreadOnly)
-            {
-                allArticles = Feeds.SelectMany(f => f.Articles).Where(a => !a.IsRead);
-            }
-            else if (SelectedFeed != null)
-            {
-                allArticles = SelectedFeed.Articles;
-            }
-            else if (!string.IsNullOrEmpty(SelectedCategory))
-            {
-                allArticles = Feeds.Where(f => f.Category == SelectedCategory)
-                                .SelectMany(f => f.Articles);
-            }
-            else
-            {
-                HasMorePosts = false;
-                return;
-            }
-
-            var sorted = allArticles.OrderByDescending(a => a.PublishDate).ToList();
-
-            if (!string.IsNullOrWhiteSpace(SearchText))
-            {
-                sorted = sorted.Where(a => 
-                    a.Title.Contains(SearchText, StringComparison.OrdinalIgnoreCase) || 
-                    a.PlainTextContent.Contains(SearchText, StringComparison.OrdinalIgnoreCase)).ToList();
-            }
-
-            var paged = sorted.Take(CurrentPostLimit).ToList();
-            
-            HasMorePosts = sorted.Count > CurrentPostLimit;
-
-            foreach (var article in paged)
-            {
-                if (string.IsNullOrEmpty(article.FeedTitle))
+                if (IsAllFeedsSelected)
                 {
-                    var feed = Feeds.FirstOrDefault(f => f.Articles.Contains(article));
-                    if (feed != null)
+                    allArticles = Feeds.SelectMany(f => f.Articles);
+                }
+                else if (IsUnreadOnly)
+                {
+                    allArticles = Feeds.SelectMany(f => f.Articles).Where(a => !a.IsRead);
+                }
+                else if (SelectedFeed != null)
+                {
+                    allArticles = SelectedFeed.Articles;
+                }
+                else if (!string.IsNullOrEmpty(SelectedCategory))
+                {
+                    allArticles = Feeds.Where(f => f.Category == SelectedCategory)
+                                    .SelectMany(f => f.Articles);
+                }
+                else
+                {
+                    HasMorePosts = false;
+                    return;
+                }
+
+                var sorted = allArticles.OrderByDescending(a => a.PublishDate).ToList();
+
+                if (!string.IsNullOrWhiteSpace(SearchText))
+                {
+                    sorted = sorted.Where(a => 
+                        a.Title.Contains(SearchText, StringComparison.OrdinalIgnoreCase) || 
+                        a.PlainTextContent.Contains(SearchText, StringComparison.OrdinalIgnoreCase)).ToList();
+                }
+
+                var paged = sorted.Take(CurrentPostLimit).ToList();
+                
+                HasMorePosts = sorted.Count > CurrentPostLimit;
+
+                foreach (var article in paged)
+                {
+                    if (string.IsNullOrEmpty(article.FeedTitle))
                     {
-                        article.FeedTitle = feed.Title;
-                        article.FeedIconPath = feed.IconPath;
-                        article.CategoryColor = feed.CategoryColor;
+                        var feed = Feeds.FirstOrDefault(f => f.Articles.Contains(article));
+                        if (feed != null)
+                        {
+                            article.FeedTitle = feed.Title;
+                            article.FeedIconPath = feed.IconPath;
+                            article.CategoryColor = feed.CategoryColor;
+                        }
                     }
+                    else if (string.IsNullOrEmpty(article.CategoryColor))
+                    {
+                        var feed = Feeds.FirstOrDefault(f => f.Articles.Contains(article));
+                        if (feed != null) article.CategoryColor = feed.CategoryColor;
+                    }
+                    DisplayedArticles.Add(article);
                 }
-                else if (string.IsNullOrEmpty(article.CategoryColor))
-                {
-                    var feed = Feeds.FirstOrDefault(f => f.Articles.Contains(article));
-                    if (feed != null) article.CategoryColor = feed.CategoryColor;
-                }
-                DisplayedArticles.Add(article);
-            }
 
-            if (DisplayedArticles.Count > 0 && SelectedArticle == null)
-            {
-                SelectedArticle = DisplayedArticles[0];
-            }
+                if (DisplayedArticles.Count > 0 && SelectedArticle == null)
+                {
+                    SelectedArticle = DisplayedArticles[0];
+                }
+            });
         }
 
         private async Task AddFeed()
@@ -641,14 +653,17 @@ namespace yRSS.ViewModels
 
         private void RefreshFeedsList()
         {
-            Feeds.Clear();
-            foreach (var feed in _feedService.Feeds)
+            Application.Current.Dispatcher.Invoke(() =>
             {
-                Feeds.Add(feed);
-            }
-            OnPropertyChanged(nameof(TotalUnreadCount));
-            var view = CollectionViewSource.GetDefaultView(Feeds);
-            view?.Refresh();
+                Feeds.Clear();
+                foreach (var feed in _feedService.Feeds)
+                {
+                    Feeds.Add(feed);
+                }
+                OnPropertyChanged(nameof(TotalUnreadCount));
+                var view = CollectionViewSource.GetDefaultView(Feeds);
+                view?.Refresh();
+            });
         }
 
         private async Task LoadDataAsync()

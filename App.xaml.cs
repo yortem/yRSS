@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -15,6 +16,10 @@ namespace yRSS
 
         protected override void OnStartup(StartupEventArgs e)
         {
+            AppDomain.CurrentDomain.UnhandledException += (s, args) => LogFatalException(args.ExceptionObject as Exception);
+            DispatcherUnhandledException += (s, args) => { LogFatalException(args.Exception); args.Handled = true; };
+            TaskScheduler.UnobservedTaskException += (s, args) => { LogFatalException(args.Exception); args.SetObserved(); };
+
             _mutex = new Mutex(true, MutexName, out bool createdNew);
 
             if (!createdNew)
@@ -49,6 +54,20 @@ namespace yRSS
             {
                 window.Show();
             }
+        }
+
+        private void LogFatalException(Exception? ex)
+        {
+            if (ex == null) return;
+            try
+            {
+                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yRSS");
+                Directory.CreateDirectory(appData);
+                string logFile = Path.Combine(appData, "error.log");
+                File.AppendAllText(logFile, $"{DateTime.Now}: {ex}\n\n");
+            }
+            catch { }
+            MessageBox.Show($"A critical error occurred: {ex.Message}\n\nCheck %LOCALAPPDATA%\\yRSS\\error.log for details.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
 
         private void BringExistingInstanceToFront()

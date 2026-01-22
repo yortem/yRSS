@@ -68,6 +68,8 @@ namespace yRSS.Services
                         }
                     }
                 }
+
+                CleanupOldArticles();
             }
             catch (Exception ex)
             {
@@ -99,12 +101,17 @@ namespace yRSS.Services
             _feeds.Remove(feed);
         }
 
+        private readonly object _saveLock = new object();
         public async Task SaveFeedsAsync()
         {
             try
             {
-                var options = new JsonSerializerOptions { WriteIndented = true };
-                string json = JsonSerializer.Serialize(_feeds, options);
+                string json;
+                lock (_saveLock)
+                {
+                    var options = new JsonSerializerOptions { WriteIndented = true };
+                    json = JsonSerializer.Serialize(_feeds, options);
+                }
                 await File.WriteAllTextAsync(DATA_FILE, json);
             }
             catch (Exception ex)
@@ -134,7 +141,7 @@ namespace yRSS.Services
 
         public async Task RefreshAllFeedsAsync()
         {
-            var tasks = _feeds.Select(f => RefreshFeedAsync(f, false)).ToList();
+            var tasks = _feeds.ToList().Select(f => RefreshFeedAsync(f, false)).ToList();
             var results = await Task.WhenAll(tasks);
             await SaveFeedsAsync();
 
