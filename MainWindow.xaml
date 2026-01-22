@@ -24,6 +24,7 @@
         <helpers:GridLengthConverter x:Key="GridLengthConverter"/>
         <helpers:CategoryExpansionConverter x:Key="CategoryExpansionConverter"/>
         <helpers:RelativeDateConverter x:Key="RelativeDateConverter"/>
+        <helpers:UnreadCountToBadgeOverlayConverter x:Key="UnreadCountToBadgeOverlayConverter"/>
 
         <!-- Palette & Gradients -->
         <LinearGradientBrush x:Key="AppBackgroundGradient" StartPoint="0.5,0" EndPoint="0.5,1">
@@ -366,6 +367,10 @@
         </CollectionViewSource>
     </Window.Resources>
 
+    <Window.TaskbarItemInfo>
+        <TaskbarItemInfo Overlay="{Binding TotalUnreadCount, Converter={StaticResource UnreadCountToBadgeOverlayConverter}}"/>
+    </Window.TaskbarItemInfo>
+
     <Grid Background="{StaticResource AppBackgroundGradient}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -422,7 +427,20 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <TextBlock Text="FEEDS" FontWeight="Bold" Margin="25,35,25,15" FontSize="10" Foreground="{StaticResource TextMuted}" Opacity="0.6"/>
+                <Grid Grid.Row="0" Margin="25,35,20,15">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="FEEDS" FontWeight="Bold" FontSize="10" Foreground="{StaticResource TextMuted}" Opacity="0.6" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Command="{Binding RefreshFeedsCommand}" ToolTip="Refresh All Feeds"
+                            Style="{StaticResource GhostButton}" Padding="8,4" Margin="0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <TextBlock Text="REFRESH ALL" FontSize="9" FontWeight="Bold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
 
                 <StackPanel Grid.Row="1" Margin="10,0">
                     <Button Style="{StaticResource GhostButton}" Command="{Binding SelectAllFeedsCommand}" Padding="15,12" HorizontalContentAlignment="Stretch">

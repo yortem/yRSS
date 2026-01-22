@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Threading.Tasks;
 using System.Windows;
 
 namespace yRSS
@@ -56,7 +57,7 @@ namespace yRSS
             this.Topmost = top;
         }
 
-        private void OnRequestExit() => this.ForceClose();
+        private async void OnRequestExit() => await this.ForceClose();
 
         private void MainWindow_StateChanged(object? sender, EventArgs e)
         {
@@ -89,8 +90,13 @@ namespace yRSS
             }
         }
 
-        public void ForceClose()
+        public async Task ForceClose()
         {
+            if (DataContext is ViewModels.MainViewModel vm)
+            {
+                await vm.SaveDataAsync();
+            }
+
             _canClose = true;
             Application.Current.Shutdown();
         }

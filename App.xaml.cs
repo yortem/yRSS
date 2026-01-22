@@ -35,13 +35,14 @@ namespace yRSS
             var settingsService = new SettingsService();
             settingsService.LoadSettings();
 
+            var readStatusService = new ReadStatusService();
             var discoveryService = new FeedDiscoveryService();
             var fullTextService = new FullTextService();
-            var feedService = new FeedService(discoveryService);
+            var feedService = new FeedService(discoveryService, readStatusService);
             feedService.SetRetentionDays(settingsService.Settings.RetentionDays);
             
             var opmlService = new OpmlService();
-            var vm = new MainViewModel(feedService, opmlService, settingsService, fullTextService);
+            var vm = new MainViewModel(feedService, opmlService, settingsService, fullTextService, readStatusService);
 
             var window = new MainWindow();
             window.DataContext = vm;

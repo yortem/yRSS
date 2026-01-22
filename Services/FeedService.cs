@@ -5,6 +5,8 @@ using System.Linq;
 using System.Net.Http;
 using System.ServiceModel.Syndication;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
 using yRSS.Models;
@@ -17,6 +19,7 @@ namespace yRSS.Services
         private List<Feed> _feeds = new List<Feed>();
         private readonly HttpClient _httpClient;
         private readonly FeedDiscoveryService _discoveryService;
+        private readonly ReadStatusService _readStatusService;
         private int _retentionDays = 30;
 
         public event Action<Feed, int>? NewArticlesFound;
@@ -24,9 +27,10 @@ namespace yRSS.Services
 
         public IReadOnlyList<Feed> Feeds => _feeds.AsReadOnly();
 
-        public FeedService(FeedDiscoveryService discoveryService)
+        public FeedService(FeedDiscoveryService discoveryService, ReadStatusService readStatusService)
         {
             _discoveryService = discoveryService;
+            _readStatusService = readStatusService;
             _httpClient = new HttpClient();
             _httpClient.DefaultRequestHeaders.Add("User-Agent", "yRSS/1.0");
             
@@ -55,9 +59,14 @@ namespace yRSS.Services
             try
             {
                 string json = await File.ReadAllTextAsync(DATA_FILE);
-                _feeds = JsonSerializer.Deserialize<List<Feed>>(json) ?? new List<Feed>();
+                var options = new JsonSerializerOptions 
+                { 
+                    PropertyNameCaseInsensitive = true,
+                    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+                };
+                _feeds = JsonSerializer.Deserialize<List<Feed>>(json, options) ?? new List<Feed>();
                 
-                // Fix: Populate YouTube IDs for existing articles
+                // Fix: Populate YouTube IDs and Sync Read Status
                 foreach (var feed in _feeds)
                 {
                     foreach (var article in feed.Articles)
@@ -66,6 +75,12 @@ namespace yRSS.Services
                         {
                             article.YouTubeVideoId = ExtractYouTubeVideoId(article.Url);
                         }
+                        
+                        // SYNC: Read history is the source of truth
+                        if (_readStatusService.IsRead(article.Id) || _readStatusService.IsRead(NormalizeUrl(article.Url)))
+                        {
+                            article.IsRead = true;
+                        }
                     }
                 }
 
@@ -73,9 +88,21 @@ namespace yRSS.Services
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error loading feeds: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Error loading feeds: {ex.Message}");
                 _feeds = new List<Feed>();
             }
+        }
+
+        private string NormalizeUrl(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return string.Empty;
+            try
+            {
+                // Simple normalization: trim, lowercase, remove trailing slash.
+                // WE MUST PRESERVE the query string because many feeds use it for IDs (e.g. ?p=123)
+                return url.Trim().TrimEnd('/').ToLowerInvariant();
+            }
+            catch { return url.Trim().ToLowerInvariant(); }
         }
 
         public async Task<bool> AddFeedFromUrlAsync(string rawUrl, string category = "General", string color = "#007ACC")
@@ -101,22 +128,28 @@ namespace yRSS.Services
             _feeds.Remove(feed);
         }
 
-        private readonly object _saveLock = new object();
+        private readonly SemaphoreSlim _saveSemaphore = new SemaphoreSlim(1, 1);
         public async Task SaveFeedsAsync()
         {
+            await _readStatusService.SaveAsync();
+            await _saveSemaphore.WaitAsync();
             try
             {
-                string json;
-                lock (_saveLock)
-                {
-                    var options = new JsonSerializerOptions { WriteIndented = true };
-                    json = JsonSerializer.Serialize(_feeds, options);
-                }
+                var options = new JsonSerializerOptions { WriteIndented = true };
+                string json = JsonSerializer.Serialize(_feeds, options);
                 await File.WriteAllTextAsync(DATA_FILE, json);
+                
+                // Debug log unread count to console
+                int totalUnread = _feeds.Sum(f => f.Articles.Count(a => !a.IsRead));
+                System.Diagnostics.Debug.WriteLine($"[SAVE] Total Unread: {totalUnread}. File: {DATA_FILE}");
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error saving feeds: {ex.Message}");
+                System.Diagnostics.Debug.WriteLine($"Error saving feeds: {ex.Message}");
+            }
+            finally
+            {
+                _saveSemaphore.Release();
             }
         }
 
@@ -139,7 +172,7 @@ namespace yRSS.Services
             }
         }
 
-        public async Task RefreshAllFeedsAsync()
+        public async Task RefreshAllFeedsAsync(bool silent = false)
         {
             var tasks = _feeds.ToList().Select(f => RefreshFeedAsync(f, false)).ToList();
             var results = await Task.WhenAll(tasks);
@@ -148,7 +181,7 @@ namespace yRSS.Services
             int totalNewArticles = results.Sum();
             int feedsWithNewArticles = results.Count(c => c > 0);
 
-            if (totalNewArticles > 0)
+            if (totalNewArticles > 0 && !silent)
             {
                 AllFeedsRefreshed?.Invoke(totalNewArticles, feedsWithNewArticles);
             }
@@ -187,27 +220,29 @@ namespace yRSS.Services
                     if (string.IsNullOrEmpty(link)) continue;
 
                     string itemId = item.Id ?? link;
-                    string normalizedLink = link.TrimEnd('/');
+                    string normalizedLink = NormalizeUrl(link);
+                    string normalizedId = NormalizeUrl(itemId);
+                    string itemTitle = item.Title?.Text?.Trim() ?? "No Title";
+                    DateTime pubDate = item.PublishDate.DateTime;
+                    if (pubDate == DateTime.MinValue) pubDate = item.LastUpdatedTime.DateTime;
+                    if (pubDate == DateTime.MinValue) pubDate = DateTime.Now;
 
                     var existing = feed.Articles.FirstOrDefault(a => 
-                        (!string.IsNullOrEmpty(a.Id) && a.Id == itemId) || 
-                        (a.Url.TrimEnd('/') == normalizedLink));
+                        (!string.IsNullOrEmpty(a.Id) && (a.Id == itemId || NormalizeUrl(a.Id) == normalizedId)) || 
+                        (NormalizeUrl(a.Url) == normalizedLink) ||
+                        (string.Equals(a.Title?.Trim(), itemTitle, StringComparison.OrdinalIgnoreCase) && Math.Abs((a.PublishDate - pubDate).TotalHours) < 24));
 
                     if (existing == null)
                     {
-                        DateTime pubDate = item.PublishDate.DateTime;
-                        if (pubDate == DateTime.MinValue) pubDate = item.LastUpdatedTime.DateTime;
-                        if (pubDate == DateTime.MinValue) pubDate = DateTime.Now;
-
                         var article = new Article
                         {
                             Id = itemId,
-                            Title = item.Title?.Text ?? "No Title",
+                            Title = itemTitle,
                             Url = link,
                             Summary = item.Summary?.Text ?? string.Empty,
                             PublishDate = pubDate,
                             Author = item.Authors.FirstOrDefault()?.Name ?? string.Empty,
-                            IsRead = false,
+                            IsRead = _readStatusService.IsRead(itemId) || _readStatusService.IsRead(normalizedId) || _readStatusService.IsRead(normalizedLink),
                             FeedIconPath = feed.IconPath,
                             FeedTitle = feed.Title,
                             CategoryColor = feed.CategoryColor
@@ -232,12 +267,16 @@ namespace yRSS.Services
 
                         feed.Articles.Add(article);
                         newCount++;
+                        System.Diagnostics.Debug.WriteLine($"[NEW] Feed: {feed.Title}, Article: {itemTitle}, ID: {itemId}, Link: {link}");
                     }
                     else
                     {
                         // Update existing article's Id or URL if they were missing or slightly different
                         if (string.IsNullOrEmpty(existing.Id)) existing.Id = itemId;
                         if (existing.Url != link) existing.Url = link;
+                        
+                        // Refresh title/content if needed but preserve IsRead
+                        existing.Title = itemTitle;
                     }
                 }
 

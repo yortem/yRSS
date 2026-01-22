@@ -15,34 +15,51 @@ namespace yRSS.Models
         private string _summary = string.Empty;
         private string _title = string.Empty;
 
+        [JsonPropertyName("Title")]
         public string Title 
         {
             get => _title;
             set { _title = value; OnPropertyChanged(); }
         }
 
+        [JsonPropertyName("Id")]
         public string Id { get; set; } = string.Empty;
 
+        [JsonPropertyName("Url")]
         public string Url { get; set; } = string.Empty;
+
+        [JsonPropertyName("Summary")]
         public string Summary 
         { 
             get => _summary; 
             set { _summary = value; OnPropertyChanged(); OnPropertyChanged(nameof(PlainTextContent)); } 
         }
 
+        [JsonPropertyName("Content")]
         public string Content 
         { 
             get => _content; 
             set { _content = value; OnPropertyChanged(); OnPropertyChanged(nameof(PlainTextContent)); } 
         }
 
+        [JsonPropertyName("PublishDate")]
         public DateTime PublishDate { get; set; }
+
+        [JsonPropertyName("FeedIconPath")]
         public string? FeedIconPath { get; set; }
+
+        [JsonPropertyName("FeedTitle")]
         public string? FeedTitle { get; set; }
+
+        [JsonPropertyName("CategoryColor")]
         public string? CategoryColor { get; set; }
+
+        [JsonPropertyName("ImageUrl")]
         public string? ImageUrl { get; set; }
         
+        [JsonPropertyName("YouTubeVideoId")]
         public string? YouTubeVideoId { get; set; }
+
         [JsonIgnore]
         public bool IsYouTube => !string.IsNullOrEmpty(YouTubeVideoId);
         [JsonIgnore]
@@ -51,6 +68,7 @@ namespace yRSS.Models
         [JsonIgnore]
         public string PlainTextContent => StripHtml(string.IsNullOrEmpty(Content) ? Summary : Content);
 
+        [JsonPropertyName("IsRead")]
         public bool IsRead 
         { 
             get => _isRead; 
@@ -64,6 +82,7 @@ namespace yRSS.Models
             }
         }
 
+        [JsonPropertyName("Author")]
         public string Author { get; set; } = string.Empty;
 
         [JsonIgnore]
