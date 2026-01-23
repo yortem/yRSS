@@ -29,6 +29,13 @@ namespace yRSS.Services
                 if (ytFeed != null) return ytFeed;
             }
 
+            // 2. Check if it's a GitHub Repository
+            if (url.Contains("github.com"))
+            {
+                var ghFeed = GetGitHubFeedUrl(url);
+                if (ghFeed != null) return ghFeed;
+            }
+
             try
             {
                 // 2. Try fetching the content
@@ -36,7 +43,7 @@ namespace yRSS.Services
                 if (!response.IsSuccessStatusCode) return null;
 
                 var contentType = response.Content.Headers.ContentType?.MediaType;
-                
+
                 // If it's already an XML/RSS content type, return the URL itself
                 if (contentType != null && (contentType.Contains("xml") || contentType.Contains("rss") || contentType.Contains("atom")))
                 {
@@ -47,8 +54,8 @@ namespace yRSS.Services
                 var content = await response.Content.ReadAsStringAsync();
                 var trimmedContent = content.TrimStart();
 
-                if (trimmedContent.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase) || 
-                    trimmedContent.StartsWith("<rss", StringComparison.OrdinalIgnoreCase) || 
+                if (trimmedContent.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase) ||
+                    trimmedContent.StartsWith("<rss", StringComparison.OrdinalIgnoreCase) ||
                     trimmedContent.StartsWith("<feed", StringComparison.OrdinalIgnoreCase))
                 {
                     return url;
@@ -58,8 +65,8 @@ namespace yRSS.Services
                 doc.LoadHtml(content);
 
                 var feedLink = doc.DocumentNode.Descendants("link")
-                    .FirstOrDefault(l => 
-                        l.GetAttributeValue("rel", "").Contains("alternate") && 
+                    .FirstOrDefault(l =>
+                        l.GetAttributeValue("rel", "").Contains("alternate") &&
                         (l.GetAttributeValue("type", "").Contains("rss") || l.GetAttributeValue("type", "").Contains("atom"))
                     );
 
@@ -87,6 +94,36 @@ namespace yRSS.Services
             return null;
         }
 
+        private string? GetGitHubFeedUrl(string url)
+        {
+            try
+            {
+                var uri = new Uri(url);
+                if (uri.Host.Contains("github.com"))
+                {
+                    var path = uri.AbsolutePath.Trim('/');
+                    var segments = path.Split('/');
+
+                    // A GitHub repository URL usually has exactly two segments: {owner}/{repo}
+                    // e.g., https://github.com/google-gemini/gemini-cli
+                    if (segments.Length == 2)
+                    {
+                        var owner = segments[0];
+                        var repo = segments[1];
+
+                        // Ignore some reserved words that might be in the path
+                        var reserved = new[] { "features", "marketplace", "explore", "trending", "topics" };
+                        if (!reserved.Contains(owner.ToLowerInvariant()))
+                        {
+                            return $"https://github.com/{owner}/{repo}/releases.atom";
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
         private string? GetYouTubeFeedUrl(string url)
         {
             // Handle: https://www.youtube.com/channel/UC...
@@ -102,7 +139,7 @@ namespace yRSS.Services
             // Handle: https://www.youtube.com/user/username
             else if (url.Contains("/user/"))
             {
-                 var parts = url.Split(new[] { "/user/" }, StringSplitOptions.RemoveEmptyEntries);
+                var parts = url.Split(new[] { "/user/" }, StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length > 1)
                 {
                     var user = parts[1].Split('?')[0].Split('/')[0];
@@ -112,21 +149,21 @@ namespace yRSS.Services
             // Handle: https://www.youtube.com/playlist?list=...
             else if (url.Contains("list="))
             {
-                 // Simple manual parsing
-                 var uri = new Uri(url);
-                 var query = uri.Query; // ?list=...
-                 if (!string.IsNullOrEmpty(query))
-                 {
-                     var parts = query.TrimStart('?').Split('&');
-                     foreach (var part in parts)
-                     {
-                         if (part.StartsWith("list=", StringComparison.OrdinalIgnoreCase))
-                         {
-                             var listId = part.Substring(5);
-                             return $"https://www.youtube.com/feeds/videos.xml?playlist_id={listId}";
-                         }
-                     }
-                 }
+                // Simple manual parsing
+                var uri = new Uri(url);
+                var query = uri.Query; // ?list=...
+                if (!string.IsNullOrEmpty(query))
+                {
+                    var parts = query.TrimStart('?').Split('&');
+                    foreach (var part in parts)
+                    {
+                        if (part.StartsWith("list=", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var listId = part.Substring(5);
+                            return $"https://www.youtube.com/feeds/videos.xml?playlist_id={listId}";
+                        }
+                    }
+                }
             }
 
             return null;
