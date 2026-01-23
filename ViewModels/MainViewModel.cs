@@ -20,7 +20,7 @@ namespace yRSS.ViewModels
         private readonly SettingsService _settingsService;
         private readonly FullTextService _fullTextService;
         private readonly ReadStatusService _readStatusService;
-        
+
         public SettingsService SettingsService => _settingsService;
 
         private Feed? _selectedFeed;
@@ -34,6 +34,10 @@ namespace yRSS.ViewModels
         private bool _isRefreshing;
         private const int PostsPerPage = 20;
         private System.Timers.Timer _timer;
+        private System.Timers.Timer _countdownTimer;
+        private DateTime _nextRefreshTime;
+        private string _nextRefreshCountdown = "Calculating...";
+        private bool _isUnreadEmpty;
 
         public event Action? RequestShow;
         public event Action? RequestExit;
@@ -107,6 +111,17 @@ namespace yRSS.ViewModels
                 }
             }
         }
+        public string NextRefreshCountdown
+        {
+            get => _nextRefreshCountdown;
+            private set => SetProperty(ref _nextRefreshCountdown, value);
+        }
+
+        public bool IsUnreadEmpty
+        {
+            get => _isUnreadEmpty;
+            private set => SetProperty(ref _isUnreadEmpty, value);
+        }
 
         public FlowDirection CurrentFlowDirection => _settingsService.Settings.IsRTL ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
@@ -126,7 +141,7 @@ namespace yRSS.ViewModels
                         OnPropertyChanged(nameof(SelectedFeed));
                         OnPropertyChanged(nameof(SelectedCategory));
                         OnPropertyChanged(nameof(IsUnreadOnly));
-                        
+
                         _settingsService.Settings.LastView = "All";
                         _settingsService.SaveSettings();
                     }
@@ -213,9 +228,9 @@ namespace yRSS.ViewModels
             }
         }
 
-        public string SelectedHeaderTitle 
+        public string SelectedHeaderTitle
         {
-            get 
+            get
             {
                 if (IsAllFeedsSelected) return "ALL FEEDS";
                 if (IsUnreadOnly) return "UNREAD";
@@ -232,7 +247,7 @@ namespace yRSS.ViewModels
             {
                 if (SetProperty(ref _selectedArticle, value))
                 {
-                    IsWebViewMode = false; 
+                    IsWebViewMode = false;
                     IsVideoPlaying = false;
                     OnPropertyChanged(nameof(SelectedArticleUrl));
                     OnPropertyChanged(nameof(SafeYouTubeUri));
@@ -257,7 +272,7 @@ namespace yRSS.ViewModels
             await _feedService.SaveFeedsAsync();
         }
 
-        public Uri SafeYouTubeUri => (IsVideoPlaying && SelectedArticle?.IsYouTube == true) ? SelectedArticle.YouTubeEmbedUri : new Uri("about:blank");
+        public Uri SafeYouTubeUri => (IsVideoPlaying && SelectedArticle?.IsYouTube == true) ? (SelectedArticle.YouTubeEmbedUri ?? new Uri("about:blank")) : new Uri("about:blank");
 
         public Uri SafeArticleUri => (IsWebViewMode && SelectedArticle != null) ? new Uri(SelectedArticle.Url) : new Uri("about:blank");
 
@@ -413,21 +428,29 @@ namespace yRSS.ViewModels
             ToggleCategoryCommand = new RelayCommand(c => ToggleCategory(c as string));
             ToggleWebViewCommand = new RelayCommand(_ => IsWebViewMode = !IsWebViewMode);
             LoadVideoCommand = new RelayCommand(_ => IsVideoPlaying = true);
-            
+
             _timer = new System.Timers.Timer(_settingsService.Settings.RefreshIntervalMinutes * 60 * 1000);
-            _timer.Elapsed += async (s, e) => {
-                try 
-                {
-                    await Application.Current.Dispatcher.InvokeAsync(async () => await RefreshFeeds());
-                }
-                catch (Exception ex)
-                {
-                    System.Diagnostics.Debug.WriteLine($"Timer Refresh Error: {ex.Message}");
-                }
-            };
             _timer.Start();
 
+            _nextRefreshTime = DateTime.Now.AddMinutes(_settingsService.Settings.RefreshIntervalMinutes);
+            _countdownTimer = new System.Timers.Timer(1000);
+            _countdownTimer.Elapsed += (s, e) => UpdateCountdown();
+            _countdownTimer.Start();
+
             _ = LoadDataAsync();
+        }
+
+        private void UpdateCountdown()
+        {
+            var remaining = _nextRefreshTime - DateTime.Now;
+            if (remaining.TotalSeconds <= 0)
+            {
+                NextRefreshCountdown = "Refreshing...";
+            }
+            else
+            {
+                NextRefreshCountdown = $"Next refresh in: {remaining.Minutes:D2}:{remaining.Seconds:D2}";
+            }
         }
 
         public bool IsCategoryExpanded(string category)
@@ -442,7 +465,7 @@ namespace yRSS.ViewModels
                 _settingsService.Settings.CollapsedCategories.Remove(category);
             else
                 _settingsService.Settings.CollapsedCategories.Add(category);
-            
+
             _settingsService.SaveSettings();
             OnPropertyChanged(nameof(SettingsService)); // Trigger refresh for MultiBinding
         }
@@ -526,13 +549,13 @@ namespace yRSS.ViewModels
 
                 if (!string.IsNullOrWhiteSpace(SearchText))
                 {
-                    sorted = sorted.Where(a => 
-                        a.Title.Contains(SearchText, StringComparison.OrdinalIgnoreCase) || 
+                    sorted = sorted.Where(a =>
+                        a.Title.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
                         a.PlainTextContent.Contains(SearchText, StringComparison.OrdinalIgnoreCase)).ToList();
                 }
 
                 var paged = sorted.Take(CurrentPostLimit).ToList();
-                
+
                 HasMorePosts = sorted.Count > CurrentPostLimit;
 
                 foreach (var article in paged)
@@ -559,6 +582,8 @@ namespace yRSS.ViewModels
                 {
                     SelectedArticle = DisplayedArticles[0];
                 }
+
+                IsUnreadEmpty = IsUnreadOnly && DisplayedArticles.Count == 0;
             });
         }
 
@@ -643,7 +668,7 @@ namespace yRSS.ViewModels
                 _readStatusService.MarkAsRead(article.Id);
                 _readStatusService.MarkAsRead(article.Url.Trim().TrimEnd('/').ToLowerInvariant());
             }
-            
+
             foreach (var feed in Feeds) feed.NotifyUnreadCountChanged();
             OnPropertyChanged(nameof(TotalUnreadCount));
             UpdateDisplayedArticles();
@@ -704,7 +729,7 @@ namespace yRSS.ViewModels
             StatusMessage = "Loading feeds...";
             await _feedService.LoadFeedsAsync();
             RefreshFeedsList();
-            
+
             // Restore last view
             var lastView = _settingsService.Settings.LastView;
             if (lastView == "Unread")
@@ -764,7 +789,7 @@ namespace yRSS.ViewModels
                 s.RetentionDays = window.UpdatedSettings.RetentionDays;
                 s.EnableNotifications = window.UpdatedSettings.EnableNotifications;
                 s.StartMinimized = window.UpdatedSettings.StartMinimized;
-                
+
                 _settingsService.SaveSettings();
                 _timer.Interval = s.RefreshIntervalMinutes * 60 * 1000;
                 _feedService.SetRetentionDays(s.RetentionDays);
@@ -792,7 +817,7 @@ namespace yRSS.ViewModels
 
         private async Task ExportOpml()
         {
-             var saveFileDialog = new SaveFileDialog { Filter = "OPML Files (*.opml)|*.opml", FileName = "feeds_export.opml" };
+            var saveFileDialog = new SaveFileDialog { Filter = "OPML Files (*.opml)|*.opml", FileName = "feeds_export.opml" };
             if (saveFileDialog.ShowDialog() == true)
             {
                 StatusMessage = "Exporting OPML...";
@@ -806,6 +831,7 @@ namespace yRSS.ViewModels
             IsRefreshing = true;
             StatusMessage = "Refreshing feeds...";
             await _feedService.RefreshAllFeedsAsync(silent);
+            _nextRefreshTime = DateTime.Now.AddMinutes(_settingsService.Settings.RefreshIntervalMinutes);
             UpdateDisplayedArticles();
             IsRefreshing = false;
             StatusMessage = "Feeds updated.";
@@ -827,11 +853,11 @@ namespace yRSS.ViewModels
                 _readStatusService.MarkAsUnread(article.Id);
                 _readStatusService.MarkAsUnread(normalizedUrl);
             }
-            
+
             var feed = Feeds.FirstOrDefault(f => f.Articles.Contains(article));
             feed?.NotifyUnreadCountChanged();
             OnPropertyChanged(nameof(TotalUnreadCount));
-            
+
             await _feedService.SaveFeedsAsync();
             RefreshFeedsList();
         }

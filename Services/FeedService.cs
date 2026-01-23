@@ -33,7 +33,7 @@ namespace yRSS.Services
             _readStatusService = readStatusService;
             _httpClient = new HttpClient();
             _httpClient.DefaultRequestHeaders.Add("User-Agent", "yRSS/1.0");
-            
+
             // Ensure AppData directory exists
             string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yRSS");
             Directory.CreateDirectory(appData);
@@ -59,13 +59,13 @@ namespace yRSS.Services
             try
             {
                 string json = await File.ReadAllTextAsync(DATA_FILE);
-                var options = new JsonSerializerOptions 
-                { 
+                var options = new JsonSerializerOptions
+                {
                     PropertyNameCaseInsensitive = true,
                     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
                 };
                 _feeds = JsonSerializer.Deserialize<List<Feed>>(json, options) ?? new List<Feed>();
-                
+
                 // Fix: Populate YouTube IDs and Sync Read Status
                 foreach (var feed in _feeds)
                 {
@@ -75,7 +75,7 @@ namespace yRSS.Services
                         {
                             article.YouTubeVideoId = ExtractYouTubeVideoId(article.Url);
                         }
-                        
+
                         // SYNC: Read history is the source of truth
                         if (_readStatusService.IsRead(article.Id) || _readStatusService.IsRead(NormalizeUrl(article.Url)))
                         {
@@ -109,12 +109,12 @@ namespace yRSS.Services
         {
             string? feedUrl = await _discoveryService.DiscoverFeedUrlAsync(rawUrl);
             if (string.IsNullOrEmpty(feedUrl)) return false;
-            
+
             if (_feeds.Any(f => f.Url == feedUrl)) return false; // Already exists
 
             var feed = new Feed { Url = feedUrl, Title = "New Feed", Category = category, CategoryColor = color };
             await RefreshFeedAsync(feed); // Fetch metadata and articles
-            
+
             // Try fetch favicon
             await FetchFaviconAsync(feed);
 
@@ -138,7 +138,7 @@ namespace yRSS.Services
                 var options = new JsonSerializerOptions { WriteIndented = true };
                 string json = JsonSerializer.Serialize(_feeds, options);
                 await File.WriteAllTextAsync(DATA_FILE, json);
-                
+
                 // Debug log unread count to console
                 int totalUnread = _feeds.Sum(f => f.Articles.Count(a => !a.IsRead));
                 System.Diagnostics.Debug.WriteLine($"[SAVE] Total Unread: {totalUnread}. File: {DATA_FILE}");
@@ -197,12 +197,12 @@ namespace yRSS.Services
 
                 if (syndicationFeed == null) return 0;
 
-                if (feed.Title == "New Feed" || string.IsNullOrEmpty(feed.Title)) 
+                if (feed.Title == "New Feed" || string.IsNullOrEmpty(feed.Title))
                     feed.Title = syndicationFeed.Title?.Text ?? "Unknown Feed";
-                
-                if (string.IsNullOrEmpty(feed.Description)) 
+
+                if (string.IsNullOrEmpty(feed.Description))
                     feed.Description = syndicationFeed.Description?.Text ?? "";
-                
+
                 feed.LastUpdated = DateTime.Now;
 
                 // Try to find html link for favicon fetching later
@@ -210,8 +210,12 @@ namespace yRSS.Services
 
                 if (string.IsNullOrEmpty(feed.IconPath) && !string.IsNullOrEmpty(htmlLink))
                 {
-                     _ = FetchFaviconFromSiteAsync(feed, htmlLink);
+                    _ = FetchFaviconFromSiteAsync(feed, htmlLink);
                 }
+
+                // Optimization: Use HashSets for faster lookup
+                var existingIds = new HashSet<string>(feed.Articles.Select(a => a.Id), StringComparer.Ordinal);
+                var existingUrls = new HashSet<string>(feed.Articles.Select(a => NormalizeUrl(a.Url)), StringComparer.OrdinalIgnoreCase);
 
                 int newCount = 0;
                 foreach (var item in syndicationFeed.Items)
@@ -227,12 +231,8 @@ namespace yRSS.Services
                     if (pubDate == DateTime.MinValue) pubDate = item.LastUpdatedTime.DateTime;
                     if (pubDate == DateTime.MinValue) pubDate = DateTime.Now;
 
-                    var existing = feed.Articles.FirstOrDefault(a => 
-                        (!string.IsNullOrEmpty(a.Id) && (a.Id == itemId || NormalizeUrl(a.Id) == normalizedId)) || 
-                        (NormalizeUrl(a.Url) == normalizedLink) ||
-                        (string.Equals(a.Title?.Trim(), itemTitle, StringComparison.OrdinalIgnoreCase) && Math.Abs((a.PublishDate - pubDate).TotalHours) < 24));
-
-                    if (existing == null)
+                    // Faster check using HashSets
+                    if (!existingIds.Contains(itemId) && !existingIds.Contains(normalizedId) && !existingUrls.Contains(normalizedLink))
                     {
                         var article = new Article
                         {
@@ -247,7 +247,7 @@ namespace yRSS.Services
                             FeedTitle = feed.Title,
                             CategoryColor = feed.CategoryColor
                         };
-                        
+
                         if (item.Content is TextSyndicationContent textContent)
                         {
                             article.Content = textContent.Text;
@@ -255,7 +255,7 @@ namespace yRSS.Services
 
                         // Try to find image
                         article.ImageUrl = ExtractImageUrl(item);
-                        
+
                         // Detect YouTube
                         article.YouTubeVideoId = ExtractYouTubeVideoId(link);
                         if (string.IsNullOrEmpty(article.YouTubeVideoId))
@@ -266,17 +266,24 @@ namespace yRSS.Services
                         }
 
                         feed.Articles.Add(article);
+                        existingIds.Add(itemId);
+                        existingUrls.Add(normalizedLink);
                         newCount++;
                         System.Diagnostics.Debug.WriteLine($"[NEW] Feed: {feed.Title}, Article: {itemTitle}, ID: {itemId}, Link: {link}");
                     }
                     else
                     {
-                        // Update existing article's Id or URL if they were missing or slightly different
-                        if (string.IsNullOrEmpty(existing.Id)) existing.Id = itemId;
-                        if (existing.Url != link) existing.Url = link;
-                        
-                        // Refresh title/content if needed but preserve IsRead
-                        existing.Title = itemTitle;
+                        // Update existing article if found (though HashSets don't help with finding the specific object)
+                        var existing = feed.Articles.FirstOrDefault(a =>
+                            (!string.IsNullOrEmpty(a.Id) && (a.Id == itemId || NormalizeUrl(a.Id) == normalizedId)) ||
+                            (NormalizeUrl(a.Url) == normalizedLink));
+
+                        if (existing != null)
+                        {
+                            if (string.IsNullOrEmpty(existing.Id)) existing.Id = itemId;
+                            if (existing.Url != link) existing.Url = link;
+                            existing.Title = itemTitle;
+                        }
                     }
                 }
 
@@ -355,29 +362,29 @@ namespace yRSS.Services
 
         private async Task FetchFaviconAsync(Feed feed)
         {
-            try 
+            try
             {
                 var uri = new Uri(feed.Url);
                 string host = uri.Host;
-                
+
                 // Use Google S2 as the primary method - it's fast, reliable, and provides good quality
                 await DownloadFaviconAsync(feed, $"https://www.google.com/s2/favicons?domain={host}&sz=128");
             }
-            catch {}
+            catch { }
         }
 
         private async Task FetchFaviconFromSiteAsync(Feed feed, string siteUrl)
         {
             try
             {
-                 // If we already have a valid icon, don't waste resources
-                 if (!string.IsNullOrEmpty(feed.IconPath) && File.Exists(feed.IconPath)) return;
+                // If we already have a valid icon, don't waste resources
+                if (!string.IsNullOrEmpty(feed.IconPath) && File.Exists(feed.IconPath)) return;
 
-                 var uri = new Uri(siteUrl);
-                 string host = uri.Host;
-                 await DownloadFaviconAsync(feed, $"https://www.google.com/s2/favicons?domain={host}&sz=128");
+                var uri = new Uri(siteUrl);
+                string host = uri.Host;
+                await DownloadFaviconAsync(feed, $"https://www.google.com/s2/favicons?domain={host}&sz=128");
             }
-            catch {}
+            catch { }
         }
 
         private async Task<bool> DownloadFaviconAsync(Feed feed, string iconUrl)
@@ -418,8 +425,8 @@ namespace yRSS.Services
                     return true;
                 }
             }
-            catch 
-            { 
+            catch
+            {
             }
             return false;
         }

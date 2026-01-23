@@ -304,31 +304,31 @@
         <Style TargetType="MenuItem">
             <Setter Property="Background" Value="Transparent"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
-            <Setter Property="Padding" Value="12,10"/>
+            <Setter Property="Padding" Value="12,8"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
                         <Grid SnapsToDevicePixels="True">
                             <Border x:Name="Bg" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"/>
-                            <Grid>
+                            <Grid x:Name="GridContent">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="30" SharedSizeGroup="Icon"/>
+                                    <ColumnDefinition Width="28" SharedSizeGroup="IconSpace"/>
                                     <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto" SharedSizeGroup="Shortcut"/>
-                                    <ColumnDefinition Width="20"/>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="ShortcutSpace"/>
+                                    <ColumnDefinition Width="15"/>
                                 </Grid.ColumnDefinitions>
                                 
-                                <!-- Checkmark for Checkable items -->
-                                <Border x:Name="CheckBdr" Visibility="Collapsed" Margin="5,0,0,0">
-                                    <TextBlock x:Name="CheckIcon" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FeederBlue}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-                                </Border>
+                                <Grid Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <ContentPresenter x:Name="Icon" ContentSource="Icon" Width="16" Height="16"/>
+                                    <TextBlock x:Name="CheckMark" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="{StaticResource FeederBlue}" Visibility="Collapsed"/>
+                                </Grid>
+
+                                <ContentPresenter Grid.Column="1" ContentSource="Header" Margin="5,0,10,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="10,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}" FontSize="11"/>
+                                <Path x:Name="Arrow" Grid.Column="3" Data="M0,0 L0,8 L4,4 Z" Fill="{StaticResource TextMuted}" Margin="5,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
                                 
-                                <ContentPresenter x:Name="Icon" ContentSource="Icon" Margin="4" VerticalAlignment="Center"/>
-                                <ContentPresenter Grid.Column="1" ContentSource="Header" Margin="10,2,30,2" VerticalAlignment="Center" RecognizesAccessKey="True"/>
-                                <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="5,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}"/>
-                                <Path x:Name="Arrow" Grid.Column="3" Data="M0,0 L0,8 L4,4 Z" Fill="{StaticResource TextMuted}" Margin="4" VerticalAlignment="Center" Visibility="Collapsed"/>
                                 <Popup x:Name="PART_Popup" AllowsTransparency="True" Focusable="False" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}" Placement="Bottom" PopupAnimation="Fade">
-                                    <Border Background="#0A0A0F" BorderBrush="#1F1F26" BorderThickness="1" Padding="5">
+                                    <Border Background="#11111A" BorderBrush="#1F1F26" BorderThickness="1" CornerRadius="4" Padding="2">
                                         <ItemsPresenter x:Name="ItemsPresenter" KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle" Grid.IsSharedSizeScope="True" SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
                                     </Border>
                                 </Popup>
@@ -336,23 +336,23 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="CheckBdr" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="Icon" Value="{x:Null}">
+                                <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
                             </Trigger>
                             <Trigger Property="IsHighlighted" Value="True">
                                 <Setter TargetName="Bg" Property="Background" Value="{StaticResource SelectionBg}"/>
-                                <Setter Property="Foreground" Value="White"/>
                             </Trigger>
                             <Trigger Property="Role" Value="TopLevelHeader">
                                 <Setter TargetName="PART_Popup" Property="Placement" Value="Bottom"/>
-                                <Setter Property="FontWeight" Value="Bold"/>
-                                <Setter Property="Padding" Value="25,12"/>
+                                <Setter Property="Padding" Value="20,12"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                             <Trigger Property="Role" Value="SubmenuHeader">
                                 <Setter TargetName="PART_Popup" Property="Placement" Value="Right"/>
                                 <Setter TargetName="Arrow" Property="Visibility" Value="Visible"/>
-                            </Trigger>
-                            <Trigger Property="Role" Value="SubmenuItem">
-                                <Setter Property="Padding" Value="15,10"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -644,11 +644,21 @@
                         </Grid>
                     </Border>
 
+                    <Grid Grid.Row="1" Visibility="{Binding IsUnreadEmpty, Converter={StaticResource BooleanToVisibilityConverter}}">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="48" Foreground="{StaticResource SelectionBg}" HorizontalAlignment="Center" Margin="0,0,0,20"/>
+                            <TextBlock Text="No unread articles." Foreground="{StaticResource TextMuted}" FontSize="18" HorizontalAlignment="Center" Margin="0,0,0,30"/>
+                            <Button Content="REFRESH NOW" Command="{Binding RefreshFeedsCommand}" Style="{StaticResource GhostButton}" 
+                                    Background="{StaticResource FeederBlue}" Foreground="White" Padding="30,12" FontSize="14" FontWeight="Bold"/>
+                        </StackPanel>
+                    </Grid>
+
                     <ListBox Grid.Row="1" x:Name="ArticlesListBox" ItemsSource="{Binding DisplayedArticles}" 
                              SelectedItem="{Binding SelectedArticle}"
                              Background="Transparent" BorderThickness="0"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             ItemContainerStyle="{StaticResource PostItemStyle}">
+                             ItemContainerStyle="{StaticResource PostItemStyle}"
+                             Visibility="{Binding IsUnreadEmpty, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid FlowDirection="{Binding FlowDirection}">
@@ -715,15 +725,15 @@
                             
                             <StackPanel Orientation="Horizontal">
                                 <Button Command="{Binding ToggleWebViewCommand}" 
-                                        Background="#333" Foreground="White" Padding="15,8">
+                                        Background="#333" Foreground="White" Padding="12,6"
+                                        Visibility="{Binding IsWebViewMode, Converter={StaticResource BooleanToVisibilityConverter}}">
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
-                                            <Setter Property="Content" Value="WEB VIEW"/>
-                                            <Setter Property="FontSize" Value="10"/>
+                                            <Setter Property="Content" Value="READER MODE"/>
+                                            <Setter Property="FontSize" Value="9"/>
                                             <Setter Property="FontWeight" Value="Bold"/>
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsWebViewMode}" Value="True">
-                                                    <Setter Property="Content" Value="READER MODE"/>
                                                     <Setter Property="Background" Value="{StaticResource FeederBlue}"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
@@ -786,22 +796,47 @@
                                        FontFamily="{Binding ReaderFontFamily}"
                                        Foreground="#DDDDDD" TextWrapping="Wrap" LineHeight="1.7" TextAlignment="Justify"/>
                             
-                            <Button Content="VIEW FULL ARTICLE IN BROWSER" Command="{Binding OpenInBrowserCommand}" 
-                                    Background="{StaticResource FeederOrange}" Foreground="White" FontWeight="Bold" FontSize="16"
-                                    Margin="0,100,0,0" HorizontalAlignment="Center" Padding="70,28">
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border x:Name="Bdr" Background="{TemplateBinding Background}" CornerRadius="40">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bdr" Property="Opacity" Value="0.9"/>
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,80,0,0">
+                                <Button Content="VIEW FULL ARTICLE IN BROWSER" Command="{Binding OpenInBrowserCommand}" 
+                                        Background="{StaticResource FeederOrange}" Foreground="White" FontWeight="Bold" FontSize="14"
+                                        Padding="40,16">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bdr" Background="{TemplateBinding Background}" CornerRadius="25">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bdr" Property="Opacity" Value="0.9"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+
+                                <Button Command="{Binding ToggleWebViewCommand}" 
+                                        Background="#333" Foreground="White" Margin="15,0,0,0" Padding="40,16">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bdr" Background="{TemplateBinding Background}" CornerRadius="25">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bdr" Property="Background" Value="{StaticResource FeederBlue}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                    <Button.Style>
+                                        <Style TargetType="Button">
+                                            <Setter Property="Content" Value="OPEN IN WEB VIEW"/>
+                                            <Setter Property="FontSize" Value="14"/>
+                                            <Setter Property="FontWeight" Value="Bold"/>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
 
