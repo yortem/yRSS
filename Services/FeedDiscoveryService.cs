@@ -13,7 +13,7 @@ namespace yRSS.Services
         public FeedDiscoveryService()
         {
             _httpClient = new HttpClient();
-            _httpClient.DefaultRequestHeaders.Add("User-Agent", "yRSS/1.0");
+            _httpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 yRSS/1.0");
         }
 
         public async Task<string?> DiscoverFeedUrlAsync(string url)
@@ -21,6 +21,11 @@ namespace yRSS.Services
             if (string.IsNullOrWhiteSpace(url)) return null;
 
             url = url.Trim();
+
+            if (!url.Contains("://"))
+            {
+                url = "https://" + url;
+            }
 
             // 1. Check if it's a YouTube Channel/User/Playlist
             if (url.Contains("youtube.com") || url.Contains("youtu.be"))
@@ -38,7 +43,7 @@ namespace yRSS.Services
 
             try
             {
-                // 2. Try fetching the content
+                // 3. Try fetching the content
                 var response = await _httpClient.GetAsync(url);
                 if (!response.IsSuccessStatusCode) return null;
 

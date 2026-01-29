@@ -34,7 +34,7 @@ namespace yRSS
 
         private void OnRequestNotification(string title, string message) => MyNotifyIcon.ShowNotification(title, message);
 
-        private void OnRequestShow()
+        internal void OnRequestShow()
         {
             if (this.Visibility != Visibility.Visible)
             {

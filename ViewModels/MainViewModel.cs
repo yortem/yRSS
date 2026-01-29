@@ -430,6 +430,8 @@ namespace yRSS.ViewModels
             LoadVideoCommand = new RelayCommand(_ => IsVideoPlaying = true);
 
             _timer = new System.Timers.Timer(_settingsService.Settings.RefreshIntervalMinutes * 60 * 1000);
+            _timer.AutoReset = true;
+            _timer.Elapsed += async (s, e) => await RefreshFeeds(true);
             _timer.Start();
 
             _nextRefreshTime = DateTime.Now.AddMinutes(_settingsService.Settings.RefreshIntervalMinutes);
@@ -792,6 +794,7 @@ namespace yRSS.ViewModels
 
                 _settingsService.SaveSettings();
                 _timer.Interval = s.RefreshIntervalMinutes * 60 * 1000;
+                _nextRefreshTime = DateTime.Now.AddMinutes(s.RefreshIntervalMinutes);
                 _feedService.SetRetentionDays(s.RetentionDays);
 
                 OnPropertyChanged(nameof(CurrentFlowDirection));
@@ -828,13 +831,25 @@ namespace yRSS.ViewModels
 
         public async Task RefreshFeeds(bool silent = false)
         {
-            IsRefreshing = true;
-            StatusMessage = "Refreshing feeds...";
-            await _feedService.RefreshAllFeedsAsync(silent);
-            _nextRefreshTime = DateTime.Now.AddMinutes(_settingsService.Settings.RefreshIntervalMinutes);
-            UpdateDisplayedArticles();
-            IsRefreshing = false;
-            StatusMessage = "Feeds updated.";
+            try
+            {
+                IsRefreshing = true;
+                StatusMessage = "Refreshing feeds...";
+                await _feedService.RefreshAllFeedsAsync(silent);
+                _nextRefreshTime = DateTime.Now.AddMinutes(_settingsService.Settings.RefreshIntervalMinutes);
+                UpdateDisplayedArticles();
+                StatusMessage = "Feeds updated.";
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Auto-refresh error: {ex.Message}");
+                _nextRefreshTime = DateTime.Now.AddMinutes(_settingsService.Settings.RefreshIntervalMinutes);
+                StatusMessage = "Refresh failed.";
+            }
+            finally
+            {
+                IsRefreshing = false;
+            }
         }
 
         private async void ToggleReadStatus(Article? article)

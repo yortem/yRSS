@@ -12,7 +12,9 @@ namespace yRSS
     public partial class App : Application
     {
         private const string MutexName = "yRSS_SingleInstance_Mutex";
+        private const string ShowEventName = "yRSS_ShowEvent";
         private Mutex? _mutex;
+        private EventWaitHandle? _showEvent;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -24,11 +26,31 @@ namespace yRSS
 
             if (!createdNew)
             {
-                // Already running
-                BringExistingInstanceToFront();
+                // Already running - signal the first instance
+                try
+                {
+                    using (var showEvent = EventWaitHandle.OpenExisting(ShowEventName))
+                    {
+                        showEvent.Set();
+                    }
+                }
+                catch { }
                 Shutdown();
                 return;
             }
+
+            // First instance - create the event and start listening
+            _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+            ThreadPool.RegisterWaitForSingleObject(_showEvent, (state, timeout) =>
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (MainWindow is MainWindow mw)
+                    {
+                        mw.OnRequestShow();
+                    }
+                }));
+            }, null, -1, false);
 
             base.OnStartup(e);
 
@@ -47,56 +69,29 @@ namespace yRSS
             var window = new MainWindow();
             window.DataContext = vm;
 
-            if (settingsService.Settings.StartMinimized)
-            {
-                window.Hide();
-            }
-            else
-            {
-                window.Show();
-            }
-        }
-
-        private void LogFatalException(Exception? ex)
-        {
-            if (ex == null) return;
-            try
-            {
-                string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yRSS");
-                Directory.CreateDirectory(appData);
-                string logFile = Path.Combine(appData, "error.log");
-                File.AppendAllText(logFile, $"{DateTime.Now}: {ex}\n\n");
-            }
-            catch { }
-            MessageBox.Show($"A critical error occurred: {ex.Message}\n\nCheck %LOCALAPPDATA%\\yRSS\\error.log for details.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-
-        private void BringExistingInstanceToFront()
-        {
-            Process current = Process.GetCurrentProcess();
-            foreach (Process process in Process.GetProcessesByName(current.ProcessName))
-            {
-                if (process.Id != current.Id)
-                {
-                    IntPtr handle = process.MainWindowHandle;
-                    if (handle != IntPtr.Zero)
-                    {
-                        SetForegroundWindow(handle);
-                        
-                        // If minimized, restore
-                        ShowWindow(handle, SW_RESTORE);
+                        if (settingsService.Settings.StartMinimized)
+                        {
+                            window.Hide();
+                        }
+                        else
+                        {
+                            window.Show();
+                        }
                     }
-                    break;
+            
+                    private void LogFatalException(Exception? ex)
+                    {
+                        if (ex == null) return;
+                        try
+                        {
+                            string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yRSS");
+                            Directory.CreateDirectory(appData);
+                            string logFile = Path.Combine(appData, "error.log");
+                            File.AppendAllText(logFile, $"{DateTime.Now}: {ex}\n\n");
+                        }
+                        catch { }
+                        MessageBox.Show($"A critical error occurred: {ex.Message}\n\nCheck %LOCALAPPDATA%\\yRSS\\error.log for details.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                    }
                 }
             }
-        }
-
-        [DllImport("user32.dll")]
-        private static extern bool SetForegroundWindow(IntPtr hWnd);
-
-        [DllImport("user32.dll")]
-        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-
-        private const int SW_RESTORE = 9;
-    }
-}
+            
