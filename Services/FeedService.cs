@@ -32,7 +32,11 @@ namespace yRSS.Services
             _discoveryService = discoveryService;
             _readStatusService = readStatusService;
             _httpClient = new HttpClient();
-            _httpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 yRSS/1.0");
+            _httpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36");
+            _httpClient.DefaultRequestHeaders.Add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7");
+            _httpClient.DefaultRequestHeaders.Add("Accept-Language", "en-US,en;q=0.9");
+            _httpClient.DefaultRequestHeaders.Add("Cache-Control", "no-cache");
+            _httpClient.DefaultRequestHeaders.Add("Pragma", "no-cache");
 
             // Ensure AppData directory exists
             string appData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "yRSS");
@@ -234,6 +238,8 @@ namespace yRSS.Services
                     // Faster check using HashSets
                     if (!existingIds.Contains(itemId) && !existingIds.Contains(normalizedId) && !existingUrls.Contains(normalizedLink))
                     {
+                        bool isRead = _readStatusService.IsRead(itemId) || _readStatusService.IsRead(normalizedId) || _readStatusService.IsRead(normalizedLink);
+                        
                         var article = new Article
                         {
                             Id = itemId,
@@ -242,7 +248,7 @@ namespace yRSS.Services
                             Summary = item.Summary?.Text ?? string.Empty,
                             PublishDate = pubDate,
                             Author = item.Authors.FirstOrDefault()?.Name ?? string.Empty,
-                            IsRead = _readStatusService.IsRead(itemId) || _readStatusService.IsRead(normalizedId) || _readStatusService.IsRead(normalizedLink),
+                            IsRead = isRead,
                             FeedIconPath = feed.IconPath,
                             FeedTitle = feed.Title,
                             CategoryColor = feed.CategoryColor
@@ -268,8 +274,14 @@ namespace yRSS.Services
                         feed.Articles.Add(article);
                         existingIds.Add(itemId);
                         existingUrls.Add(normalizedLink);
-                        newCount++;
-                        System.Diagnostics.Debug.WriteLine($"[NEW] Feed: {feed.Title}, Article: {itemTitle}, ID: {itemId}, Link: {link}");
+
+                        // Only count as 'new' for notifications if it was NOT already read (even if it's new to this session's list)
+                        if (!isRead)
+                        {
+                            newCount++;
+                        }
+                        
+                        System.Diagnostics.Debug.WriteLine($"[NEW] Feed: {feed.Title}, Article: {itemTitle}, ID: {itemId}, Link: {link}, IsRead: {isRead}");
                     }
                     else
                     {
@@ -434,6 +446,8 @@ namespace yRSS.Services
 
         private void CleanupOldArticles()
         {
+            if (_retentionDays <= 0) return;
+
             var cutoffDate = DateTime.Now.AddDays(-_retentionDays);
             foreach (var feed in _feeds)
             {

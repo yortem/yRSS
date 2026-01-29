@@ -222,7 +222,7 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Data Retention"/>
-                            <TextBlock Text="Keep articles for this many days" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,5,0,0"/>
+                            <TextBlock Text="Keep articles for this many days (0 = keep forever)" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,5,0,0"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <TextBox x:Name="RetentionTextBox" Width="100" Height="48"/>

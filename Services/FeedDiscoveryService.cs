@@ -13,7 +13,11 @@ namespace yRSS.Services
         public FeedDiscoveryService()
         {
             _httpClient = new HttpClient();
-            _httpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 yRSS/1.0");
+            _httpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36");
+            _httpClient.DefaultRequestHeaders.Add("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7");
+            _httpClient.DefaultRequestHeaders.Add("Accept-Language", "en-US,en;q=0.9");
+            _httpClient.DefaultRequestHeaders.Add("Cache-Control", "no-cache");
+            _httpClient.DefaultRequestHeaders.Add("Pragma", "no-cache");
         }
 
         public async Task<string?> DiscoverFeedUrlAsync(string url)
@@ -26,6 +30,15 @@ namespace yRSS.Services
             {
                 url = "https://" + url;
             }
+
+            // Helper to check if it looks like a feed URL already
+            bool looksLikeFeed = url.EndsWith("/feed", StringComparison.OrdinalIgnoreCase) || 
+                                url.EndsWith("/feed/", StringComparison.OrdinalIgnoreCase) ||
+                                url.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || 
+                                url.EndsWith(".rss", StringComparison.OrdinalIgnoreCase) ||
+                                url.EndsWith(".atom", StringComparison.OrdinalIgnoreCase) ||
+                                url.Contains("rss.xml") ||
+                                url.Contains("index.xml");
 
             // 1. Check if it's a YouTube Channel/User/Playlist
             if (url.Contains("youtube.com") || url.Contains("youtu.be"))
@@ -45,7 +58,12 @@ namespace yRSS.Services
             {
                 // 3. Try fetching the content
                 var response = await _httpClient.GetAsync(url);
-                if (!response.IsSuccessStatusCode) return null;
+                if (!response.IsSuccessStatusCode)
+                {
+                    // Fallback: If discovery fails but it LOOKS like a feed URL, try it anyway
+                    if (looksLikeFeed) return url;
+                    return null;
+                }
 
                 var contentType = response.Content.Headers.ContentType?.MediaType;
 
