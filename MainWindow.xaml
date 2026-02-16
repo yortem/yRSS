@@ -771,7 +771,7 @@
                                 </Grid>
                             </Border>
 
-                            <Border CornerRadius="12" ClipToBounds="True" Margin="0,0,0,40" MaxHeight="450"
+                            <Border CornerRadius="12" ClipToBounds="True" Margin="0,0,0,40" MaxHeight="250" MaxWidth="500" HorizontalAlignment="Center"
                                     Visibility="{Binding SelectedArticle.ImageUrl, Converter={StaticResource NullToVisibilityConverter}}">
                                 <Grid Visibility="{Binding SelectedArticle.IsYouTube, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
                                     <Image Source="{Binding SelectedArticle.ImageUrl}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -791,11 +791,6 @@
                                 </StackPanel>
                             </Border>
                             
-                            <TextBlock Text="{Binding SelectedArticle.PlainTextContent}" 
-                                       FontSize="{Binding ReaderFontSize}" 
-                                       FontFamily="{Binding ReaderFontFamily}"
-                                       Foreground="#DDDDDD" TextWrapping="Wrap" LineHeight="1.7" TextAlignment="Justify"/>
-                            
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,80,0,0">
                                 <Button Content="VIEW FULL ARTICLE IN BROWSER" Command="{Binding OpenInBrowserCommand}" 
                                         Background="{StaticResource FeederOrange}" Foreground="White" FontWeight="Bold" FontSize="14"
@@ -808,6 +803,23 @@
                                             <ControlTemplate.Triggers>
                                                 <Trigger Property="IsMouseOver" Value="True">
                                                     <Setter TargetName="Bdr" Property="Opacity" Value="0.9"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+
+                                <Button Content="COPY URL" Command="{Binding CopyUrlCommand}" 
+                                        Background="#444" Foreground="White" FontWeight="Bold" FontSize="14"
+                                        Padding="30,16" Margin="15,0,0,0">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bdr" Background="{TemplateBinding Background}" CornerRadius="25">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bdr" Property="Background" Value="#555"/>
                                                 </Trigger>
                                             </ControlTemplate.Triggers>
                                         </ControlTemplate>

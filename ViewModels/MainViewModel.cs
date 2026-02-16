@@ -380,6 +380,7 @@ namespace yRSS.ViewModels
         public ICommand RefreshSelectedFeedCommand { get; }
         public ICommand OpenSettingsCommand { get; }
         public ICommand OpenInBrowserCommand { get; }
+        public ICommand CopyUrlCommand { get; }
         public ICommand SelectCategoryCommand { get; }
         public ICommand RefreshCategoryCommand { get; }
         public ICommand IncreaseFontSizeCommand { get; }
@@ -416,6 +417,7 @@ namespace yRSS.ViewModels
             RefreshSelectedFeedCommand = new RelayCommand(async _ => await RefreshSelectedFeed());
             OpenSettingsCommand = new RelayCommand(_ => OpenSettings());
             OpenInBrowserCommand = new RelayCommand(_ => OpenInBrowser());
+            CopyUrlCommand = new RelayCommand(_ => CopyUrl());
             SelectCategoryCommand = new RelayCommand(c => SelectedCategory = c as string);
             RefreshCategoryCommand = new RelayCommand(async c => await RefreshCategory(c as string));
             IncreaseFontSizeCommand = new RelayCommand(_ => ReaderFontSize += 1);
@@ -521,6 +523,7 @@ namespace yRSS.ViewModels
         {
             Application.Current.Dispatcher.Invoke(() =>
             {
+                var previouslySelected = SelectedArticle;
                 DisplayedArticles.Clear();
                 IEnumerable<Article> allArticles;
 
@@ -580,9 +583,10 @@ namespace yRSS.ViewModels
                     DisplayedArticles.Add(article);
                 }
 
-                if (DisplayedArticles.Count > 0 && SelectedArticle == null)
+                // Restore selection if possible, otherwise keep it null to avoid auto-marking as read
+                if (previouslySelected != null && DisplayedArticles.Contains(previouslySelected))
                 {
-                    SelectedArticle = DisplayedArticles[0];
+                    SelectedArticle = previouslySelected;
                 }
 
                 IsUnreadEmpty = IsUnreadOnly && DisplayedArticles.Count == 0;
@@ -775,6 +779,22 @@ namespace yRSS.ViewModels
             }
         }
 
+        private void CopyUrl()
+        {
+            if (SelectedArticle != null && !string.IsNullOrEmpty(SelectedArticle.Url))
+            {
+                try
+                {
+                    Clipboard.SetText(SelectedArticle.Url);
+                    StatusMessage = "URL copied to clipboard.";
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Clipboard error: {ex.Message}");
+                }
+            }
+        }
+
         private void OpenSettings()
         {
             var window = new Views.SettingsWindow(_settingsService.Settings, CurrentFlowDirection);
@@ -835,7 +855,9 @@ namespace yRSS.ViewModels
             {
                 IsRefreshing = true;
                 StatusMessage = "Refreshing feeds...";
-                await _feedService.RefreshAllFeedsAsync(silent);
+                // We pass silent: false to RefreshAllFeedsAsync so that the summary notification 
+                // is triggered even if this was a background (timer) refresh.
+                await _feedService.RefreshAllFeedsAsync(false);
                 _nextRefreshTime = DateTime.Now.AddMinutes(_settingsService.Settings.RefreshIntervalMinutes);
                 UpdateDisplayedArticles();
                 StatusMessage = "Feeds updated.";
